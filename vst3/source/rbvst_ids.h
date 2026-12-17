@@ -1,0 +1,43 @@
+// rackbridge VST3: class IDs and parameter IDs. The FUIDs were generated once at
+// random (2026-12-17); never change them, hosts store them in projects.
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "pluginterfaces/base/funknown.h"
+#include "pluginterfaces/vst/vsttypes.h"
+
+namespace rbvst {
+
+static const Steinberg::FUID kReceiveUID(0xAB416DD7, 0xD4D5411C, 0xB8027C91, 0xD02B5B45);
+static const Steinberg::FUID kSendUID(0xC7132602, 0x46524D69, 0xA0202BCF, 0x1FDB9302);
+
+namespace receive {
+enum : Steinberg::Vst::ParamID {
+	kBus = 0,
+	kPair,
+	kMargin,
+	kAuto,
+	kMix,
+	kNumIn,  // input parameters are 0..kNumIn-1; their order is the state layout
+
+	kLatency = 100,  // read-only outputs
+	kDrift,
+	kUnderruns,
+	kStatus,
+};
+enum Status { kNoProducer = 0, kAcquiring = 1, kLocked = 2 };
+}  // namespace receive
+
+namespace send {
+enum : Steinberg::Vst::ParamID {
+	kBus = 0,
+	kThru,
+	kNumIn,
+
+	kStatus = 100,  // read-only outputs
+	kListening,
+};
+enum Status { kOff = 0, kOk = 1, kNameInUse = 2, kError = 3 };
+}  // namespace send
+
+}  // namespace rbvst
