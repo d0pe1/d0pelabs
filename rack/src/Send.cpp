@@ -1,0 +1,170 @@
+// rackbridge SEND: up to 16 channels from Rack into a named rbcore stream.
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <rb/stream.hpp>
+
+#include <atomic>
+#include <mutex>
+
+#include "plugin.hpp"
+
+struct Send : Module, Serviced {
+	enum ParamId { BUS_PARAM, NUM_PARAMS };
+	enum InputId { ENUMS(IN_INPUT, 8), POLY_INPUT, NUM_INPUTS };
+	enum OutputId { NUM_OUTPUTS };
+	enum LightId { OK_LIGHT, INUSE_LIGHT, LISTEN_LIGHT, NUM_LIGHTS };
+
+	// Threading: the worker opens/closes `sender` (rare: bus change, retry after
+	// "name in use"); the audio thread writes frames and calls setFormat, which is
+	// only atomic stores. Both hold `mtx`; the audio thread only try_locks, so it
+	// never blocks: it skips the frame while the worker reopens.
+	rb::Sender sender;
+	std::mutex mtx;
+	std::atomic<int> openBus{0};  // bus `sender` was opened on (written under mtx)
+	double curRate = 0;  // rate given to the sender (guarded by mtx)
+
+	std::atomic<int> wantBus{1};
+	std::atomic<int> wantChannels{2};
+	std::atomic<double> wantRate{48000.0};
+	std::atomic<int> status{int(rb::Sender::Status::Closed)};
+	std::atomic<bool> listening{false};
+	int64_t lastTryNs = 0;  // worker only
+	int lightCounter = 0;
+
+	Send() {
+		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+		configParam(BUS_PARAM, 1.f, 16.f, 1.f, "Bus");
+		getParamQuantity(BUS_PARAM)->snapEnabled = true;
+		for (int i = 0; i < 8; ++i) configInput(IN_INPUT + i, string::f("Channel %d", i + 1));
+		configInput(POLY_INPUT, "Polyphonic (overrides 1-8, up to 16 channels)");
+		configLight(OK_LIGHT, "Sending");
+		configLight(INUSE_LIGHT, "Bus name in use by another sender");
+		configLight(LISTEN_LIGHT, "A receiver is listening");
+		workerAdd(this);
+	}
+
+	~Send() override {
+		workerRemove(this);
+		std::lock_guard<std::mutex> lock(mtx);
+		sender.close();
+	}
+
+	int bus() { return clamp(int(std::round(params[BUS_PARAM].getValue())), 1, 16); }
+
+	void process(const ProcessArgs& args) override {
+		const int b = bus();
+		float frame[rb::kMaxChannels] = {};
+		int ch;
+		if (inputs[POLY_INPUT].isConnected()) {
+			ch = clamp(inputs[POLY_INPUT].getChannels(), 1, int(rb::kMaxChannels));
+			for (int c = 0; c < ch; ++c) frame[c] = inputs[POLY_INPUT].getVoltage(c) / kVoltsPerUnit;
+		} else {
+			ch = 2;
+			for (int i = 0; i < 8; ++i) {
+				if (!inputs[IN_INPUT + i].isConnected()) continue;
+				ch = std::max(ch, i + 1);
+				frame[i] = inputs[IN_INPUT + i].getVoltage() / kVoltsPerUnit;
+			}
+		}
+		wantBus.store(b, std::memory_order_relaxed);
+		wantChannels.store(ch, std::memory_order_relaxed);
+		wantRate.store(args.sampleRate, std::memory_order_relaxed);
+
+		const bool updateLights = ++lightCounter >= 512;
+		if (mtx.try_lock()) {
+			if (openBus == b && sender.status() == rb::Sender::Status::Ok) {
+				// Channel count or rate change: setFormat only bumps the session
+				// (atomic stores), so it is done here, on the audio thread.
+				if (uint32_t(ch) != sender.channels() || args.sampleRate != curRate) {
+					sender.setFormat(uint32_t(ch), args.sampleRate);
+					curRate = args.sampleRate;
+				}
+				sender.writeFrame(frame);
+			}
+			status.store(int(sender.status()), std::memory_order_relaxed);
+			if (updateLights) listening.store(sender.consumerConnected(), std::memory_order_relaxed);
+			mtx.unlock();
+		}
+		if (updateLights) {
+			lightCounter = 0;
+			const float dt = args.sampleTime * 512;
+			const int st = status.load(std::memory_order_relaxed);
+			lights[OK_LIGHT].setSmoothBrightness(st == int(rb::Sender::Status::Ok) && openBus == b, dt);
+			lights[INUSE_LIGHT].setSmoothBrightness(st == int(rb::Sender::Status::NameInUse) ||
+			                                            st == int(rb::Sender::Status::Error),
+			                                        dt);
+			lights[LISTEN_LIGHT].setSmoothBrightness(listening.load(std::memory_order_relaxed), dt);
+		}
+	}
+
+	// Worker thread: (re)open on a bus change, retry once a second after a failure.
+	void service() override {
+		const int b = wantBus.load(std::memory_order_relaxed);
+		const int st = status.load(std::memory_order_relaxed);
+		const int64_t now = rb::nowNs();
+		// No lock just to look: a held lock makes the audio thread skip a frame.
+		const bool reopen = openBus.load() != b;
+		if (!reopen && st == int(rb::Sender::Status::Ok)) return;
+		if (!reopen && now - lastTryNs < 1'000'000'000) return;
+		lastTryNs = now;
+		std::lock_guard<std::mutex> lock(mtx);
+		const double rate = wantRate.load(std::memory_order_relaxed);
+		sender.open(busName(b), uint32_t(wantChannels.load(std::memory_order_relaxed)), rate);
+		openBus = b;
+		curRate = rate;
+		status.store(int(sender.status()), std::memory_order_relaxed);
+	}
+
+	std::string statusText() {
+		switch (rb::Sender::Status(status.load(std::memory_order_relaxed))) {
+			case rb::Sender::Status::Ok: return "sending";
+			case rb::Sender::Status::NameInUse: return "name in use";
+			case rb::Sender::Status::Error: return "error";
+			default: return "closed";
+		}
+	}
+};
+
+struct SendWidget : ModuleWidget {
+	SendWidget(Send* module) {
+		setModule(module);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Send.svg")));
+		const float cx = box.size.x / 2 / mm2px(1.f);  // panel centre in mm
+
+		addLabel(this, Vec(cx, 6.f), "SEND", 10.f, nvgRGB(0xff, 0xff, 0xff));
+		addLabel(this, Vec(cx, 11.f), "rackbridge", 5.5f, nvgRGB(0x90, 0x98, 0xa0));
+
+		addLabel(this, Vec(cx, 16.5f), "BUS");
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cx, 24.f)), module, Send::BUS_PARAM));
+
+		TextScreen* screen = new TextScreen;
+		screen->box.pos = mm2px(Vec(cx - 15.f, 31.5f));
+		screen->box.size = mm2px(Vec(30.f, 9.f));
+		screen->fontSize = 9.f;
+		screen->lines = [module]() -> std::vector<std::string> {
+			if (!module) return {"bus01", "sending"};
+			return {busName(module->bus()) + string::f("  %dch", module->wantChannels.load()),
+			        module->statusText()};
+		};
+		addChild(screen);
+
+		const float lx[3] = {cx - 11.f, cx, cx + 11.f};
+		addChild(createLightCentered<MediumLight<GreenLight>>(mm2px(Vec(lx[0], 45.f)), module, Send::OK_LIGHT));
+		addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(lx[1], 45.f)), module, Send::INUSE_LIGHT));
+		addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(lx[2], 45.f)), module, Send::LISTEN_LIGHT));
+		addLabel(this, Vec(lx[0], 49.f), "OK", 6.f);
+		addLabel(this, Vec(lx[1], 49.f), "IN USE", 6.f);
+		addLabel(this, Vec(lx[2], 49.f), "LISTEN", 6.f);
+
+		for (int i = 0; i < 8; ++i) {
+			const float x = i < 4 ? cx - 8.f : cx + 8.f;
+			const float y = 60.f + 11.5f * (i % 4);
+			addLabel(this, Vec(x, y - 5.5f), string::f("%d", i + 1), 6.5f);
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Send::IN_INPUT + i));
+		}
+		addLabel(this, Vec(cx, 103.5f), "POLY", 7.f);
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx, 109.f)), module, Send::POLY_INPUT));
+		addLabel(this, Vec(cx, 119.f), "±5 V = full scale", 5.f, nvgRGB(0x90, 0x98, 0xa0));
+	}
+};
+
+Model* modelSend = createModel<Send, SendWidget>("Send");

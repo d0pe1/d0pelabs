@@ -23,3 +23,33 @@ MSYS2 MINGW64:
 g++ -std=c++17 -O2 -Icore/include core/test/test_core.cpp -o build/test_core.exe -static -ladvapi32
 ./build/test_core.exe
 ```
+
+## Rack plugin
+
+Modules (slug `rackbridge`):
+
+- **SEND**: BUS 1-16, inputs 1-8 or POLY (POLY wins; channels = its count, else the
+  highest connected input, at least 2). LEDs: OK, IN USE (another sender owns the
+  name), LISTEN (a receiver is connected).
+- **RECV**: BUS 1-16, MARGIN 0.5-20 ms, AUTO (margin grows after an underrun).
+  Outputs 1-8 plus POLY with the stream's channel count. The screen and the context
+  menu show latency, drift (ppm), margin, underruns, and whether the sender is alive
+  and the loop locked. The context menu can log the stats to Rack's log every 5 s.
+- **LINK**: Ableton Link clock. Outputs CLOCK (50 % gate at 1-48 PPQN), RESET
+  (1 ms at each bar start), RUN, BEAT and BAR phase ramps (0-10 V), BPM
+  (1 V/oct, 0 V = 120 BPM). Inputs BPM (same scale; sets the session tempo while
+  connected), START, STOP. OFFSET (±50 ms) shifts everything by the output latency.
+
+**Levels:** the stream carries floats where ±1.0 is the DAW's full scale. Rack audio
+is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack is
+0 dBFS in Live. (Rack's own Audio module maps ±10 V to full scale instead.)
+
+Build (MSYS2 MINGW64, Rack SDK 2.6.x):
+
+```sh
+make -C rack RACK_DIR=/c/temp/GitHub/vcv-lab/vendor/Rack-SDK        # rack/plugin.dll
+make -C rack RACK_DIR=/c/temp/GitHub/vcv-lab/vendor/Rack-SDK dist   # rack/dist/*.vcvplugin
+```
+
+`make install` would copy into the production Rack folder; install by hand when
+Rack is closed. Testing in a sandbox: `tools/rackhost-e2e.sh` (see `tools/tools.md`).

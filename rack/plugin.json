@@ -1,0 +1,35 @@
+{
+  "slug": "rackbridge",
+  "name": "rackbridge",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "rackbridge",
+  "author": "Nico",
+  "authorEmail": "",
+  "authorUrl": "",
+  "pluginUrl": "",
+  "manualUrl": "",
+  "sourceUrl": "",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "Send",
+      "name": "SEND",
+      "description": "Sends up to 16 channels to another program (e.g. Ableton Live) through shared memory",
+      "tags": ["External", "Utility", "Polyphonic"]
+    },
+    {
+      "slug": "Recv",
+      "name": "RECV",
+      "description": "Receives up to 16 channels from another program through shared memory, drift-compensated",
+      "tags": ["External", "Utility", "Polyphonic"]
+    },
+    {
+      "slug": "Link",
+      "name": "LINK",
+      "description": "Ableton Link clock: tempo, beat and bar phase, start/stop",
+      "tags": ["Clock generator", "External"]
+    }
+  ]
+}
