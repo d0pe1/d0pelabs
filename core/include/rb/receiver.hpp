@@ -335,7 +335,10 @@ private:
 		stats_.ppm.store(u * 1e6, std::memory_order_relaxed);
 		stats_.producerBurst.store(uint32_t(pB), std::memory_order_relaxed);
 		stats_.consumerBurst.store(cBurst_, std::memory_order_relaxed);
-		stats_.locked.store(std::fabs(ctl_.filteredError()) < 0.001, std::memory_order_relaxed);
+		// hysteresis: lock within 1 ms of the target, lose it beyond 3 ms
+		const double e = std::fabs(ctl_.filteredError());
+		const bool was = stats_.locked.load(std::memory_order_relaxed);
+		stats_.locked.store(was ? e < 0.003 : e < 0.001, std::memory_order_relaxed);
 		if (now - marginNs_ > 1'000'000'000) {
 			stats_.marginMs.store(minHeadroom_ < 1e8 ? minHeadroom_ * ms : 0, std::memory_order_relaxed);
 			minHeadroom_ = 1e9;
