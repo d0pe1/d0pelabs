@@ -200,6 +200,63 @@ Result run(const Scenario& sc, int index) {
 	return r;
 }
 
+// processChannels: a 4-channel stream, each channel a different sine. Reading from
+// channel 2 must give channels 3/4 (pair 2); reading from channel 3 gives channel 4
+// and silence for the missing 5th.
+bool runChannelOffset() {
+	std::string name = "test." + std::to_string(getpid()) + ".offset";
+	rb::Sender tx;
+	rb::Receiver rx, rxEdge;
+	const int64_t t0 = 1'000'000'000;
+	const double rate = 48000;
+	const int block = 256;
+	if (tx.open(name, 4, rate, t0) != rb::Sender::Status::Ok || !rx.open(name) || !rxEdge.open(name)) {
+		std::printf("  could not open stream %s\n", name.c_str());
+		return false;
+	}
+	const double freq[4] = {311.0, 523.0, 997.0, 1499.0};
+	std::vector<std::vector<float>> in(4, std::vector<float>(block));
+	std::vector<float> a(block), b(block), e0(block), e1(block), recA, recB, recE0;
+	float maxE1 = 0;
+	uint64_t n = 0;
+	const int blocks = int(4.0 * rate / block);
+	for (int k = 0; k < blocks; ++k) {
+		int64_t now = t0 + int64_t(double(k) * block / rate * 1e9);
+		for (int i = 0; i < block; ++i, ++n)
+			for (int c = 0; c < 4; ++c) in[c][i] = float(0.25 * std::sin(2 * rb::kPi * freq[c] * double(n) / rate));
+		const float* ip[4] = {in[0].data(), in[1].data(), in[2].data(), in[3].data()};
+		tx.write(ip, 4, block, now);
+		float* op[2] = {a.data(), b.data()};
+		rx.processChannels(op, 2, 2, block, rate, now + 100'000);
+		float* ep[2] = {e0.data(), e1.data()};
+		rxEdge.processChannels(ep, 3, 2, block, rate, now + 100'000);
+		if (k >= blocks / 2) {
+			recA.insert(recA.end(), a.begin(), a.end());
+			recB.insert(recB.end(), b.begin(), b.end());
+			recE0.insert(recE0.end(), e0.begin(), e0.end());
+			for (float v : e1) maxE1 = std::max(maxE1, std::fabs(v));
+		}
+	}
+	const size_t win = size_t(rate / 10);
+	double ppm, worst = -300;
+	for (size_t at = 0; at + win <= recA.size(); at += win) {
+		worst = std::max(worst, fitBestDb(recA.data() + at, win, freq[2] / rate, 50, &ppm));
+		worst = std::max(worst, fitBestDb(recB.data() + at, win, freq[3] / rate, 50, &ppm));
+		worst = std::max(worst, fitBestDb(recE0.data() + at, win, freq[3] / rate, 50, &ppm));
+	}
+	auto rms = [](const std::vector<float>& v) {
+		double s = 0;
+		for (float x : v) s += double(x) * x;
+		return std::sqrt(s / double(v.size()));
+	};
+	// a 0.25-amplitude sine has rms 0.177; a wrong channel would fit at -0 dB
+	const bool levels = std::fabs(rms(recA) - 0.1768) < 0.01 && std::fabs(rms(recB) - 0.1768) < 0.01;
+	const bool ok = worst < -90.0 && levels && maxE1 == 0.f;
+	std::printf("%-4s %-31s THD+N %6.1f dB (pair 2 and edge), rms %.4f / %.4f, missing channel peak %g\n",
+	            ok ? "ok" : "FAIL", "channel offset (pair 2)", worst, rms(recA), rms(recB), double(maxE1));
+	return ok;
+}
+
 }  // namespace
 
 int main() {
@@ -223,6 +280,8 @@ int main() {
 		            r.latencyMs, r.floorMs, r.marginMs, r.underruns, r.lateUnderruns);
 		if (!r.ok) ++failed;
 	}
+	++i;
+	if (!runChannelOffset()) ++failed;
 	std::printf("%d/%d scenarios passed\n", i - failed, i);
 	return failed ? 1 : 0;
 }

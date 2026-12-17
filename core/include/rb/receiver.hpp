@@ -170,6 +170,14 @@ public:
 	// Stream channels beyond outChannels are dropped; missing ones are silent.
 	void process(float* const* out, uint32_t outChannels, uint32_t frames, double consumerRate,
 	             int64_t now = nowNs()) {
+		processChannels(out, 0, outChannels, frames, consumerRate, now);
+	}
+
+	// Like process(), but output channel c carries stream channel firstChannel + c
+	// (e.g. firstChannel 2 reads the second stereo pair). Stream channels outside the
+	// range are dropped; missing ones are silent.
+	void processChannels(float* const* out, uint32_t firstChannel, uint32_t outChannels, uint32_t frames,
+	                     double consumerRate, int64_t now = nowNs()) {
 		if (frames == 0) return;
 		StreamHeader* h = stream_.header();
 		if (!h) {
@@ -286,13 +294,14 @@ public:
 			const int64_t base = i - (Kernel::kHalf - 1);
 			gain_ = std::min(1.f, gain_ + kFadeStep);
 			for (uint32_t c = 0; c < outChannels; ++c) {
-				if (c >= channels_) {
+				const uint32_t sc = firstChannel + c;
+				if (sc >= channels_) {
 					out[c][k] = 0.f;
 					continue;
 				}
 				float acc = 0.f;
 				for (int t = 0; t < Kernel::kTaps; ++t)
-					acc += data[size_t(uint64_t(base + t) & kMask) * kMaxChannels + c] * h32[t];
+					acc += data[size_t(uint64_t(base + t) & kMask) * kMaxChannels + sc] * h32[t];
 				out[c][k] = acc * gain_;
 			}
 			readPos_ += ratio_;
