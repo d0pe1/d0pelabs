@@ -83,6 +83,72 @@ in ms, tuned once). Outputs: clock (PPQN selectable), reset on bar, run gate, be
 phase ramp, bar phase ramp, BPM as CV. Inputs: tempo CV and start/stop (start/stop
 sync is optional in Link).
 
+- One `ableton::Link` per process, shared by every LINK module (and every Rack Pro
+  instance in a DAW), so Rack is one peer. `enable()` is not real-time safe, so the
+  plugin's worker thread applies the ENABLE switch (Link is on while any module wants
+  it). Capture/commit of the audio session state is guarded by a try-lock, because
+  Rack may run modules on several engine threads.
+- **Host time of a sample.** Rack calls `process()` per sample, in bursts of one host
+  block. The module keeps a line `baseUs + n / sr` over the sample count `n`; a pause
+  of more than 250 µs between calls marks a block start, where the line is compared
+  with `link.clock().micros()`. A host may wake late and then catch up with blocks
+  back to back, but never early, so the line follows the early side: an early
+  measurement pulls it down by half the error, a late one nudges it up by 0.05 %.
+  (A symmetric filter chased late wakes and made the beat step backwards, which
+  produced extra clock edges.) The session is captured once per block or every 256
+  samples; `beatAtTime` is evaluated per sample at that host time plus OFFSET.
+- Clock and reset edges only count forward, so a small step back of the timeline
+  cannot fire a tick twice; a step back of more than a quarter beat (relocation)
+  re-arms them.
+
+## Rack plugin threading
+
+SEND and RECV open their stream on a plugin-wide worker thread (bus change, retry
+once a second after "name in use"). The audio thread holds the same mutex with
+`try_lock` only: while the worker reopens, a few frames are skipped (SEND) or output
+as silence (RECV), and the audio thread never blocks. Channel-count and sample-rate
+changes in SEND use `Sender::setFormat`, which is only atomic stores, directly on the
+audio thread. RECV calls `Receiver::process(out, 16, 1, sampleRate)` once per sample.
+
+Level convention: the stream carries floats where ±1.0 is the DAW's full scale; Rack's
+±5 V is full scale (SEND ÷ 5, RECV × 5).
+
+## Measured: Rack plugin in a sandboxed Rack Pro (2026-12-18)
+
+`tools/rackhost-e2e.sh`, Rack Pro 2.6.6 VST3 in vcv-lab's rackhost, real time,
+48 kHz, 256-frame host blocks, editor closed. The external processes are `rbprobe`
+and `linkpeer`; each run measures 35 s.
+
+Audio, `rbprobe loop 1 2` (128-frame blocks) → RECV bus01 → SEND bus02 → `rbprobe`:
+
+| Run | THD+N median / worst | Round trip (click) | RECV latency / ppm (Rack log) | Underruns after settling (probe / RECV) |
+| --- | --- | --- | --- | --- |
+| 2 | −78.5 / −69.8 dB | 33.3 ms | 19.5 ms / +7.6 | 0 / 0 |
+| 4 | −80.3 / −69.6 dB | 28.6 ms | 20.8 ms / +11.6 | 0 / 0 |
+| 5 | −75.0 / −64.3 dB | 30.3 ms | 20.2 ms / +30 | 3 / 0 |
+
+These are worse than two rbprobe processes alone (−97 dB median). The harness is the
+cause we can see: rackhost paces with `sleep_until` at Windows' default 15.6 ms timer,
+so its blocks start 6-7.5 ms late on average (max 9-45 ms) and then come back to back
+(the receivers see bursts of 768 = 3 × 256 frames). That jitter moves the drift loop
+(±10-35 ppm second to second) and sets the auto margin. A host with a steady audio
+callback should behave like the two-process figure; not yet verified in Live.
+
+LINK, `linkpeer` at 128 BPM, 4 PPQN, quantum 4, OFFSET 0, one peer:
+
+| Check | Result |
+| --- | --- |
+| Peers | Rack log `rackbridge LINK: 1 peer(s)`; linkpeer sees 1 |
+| BPM CV out | 0.09311 V → 128.000 BPM (log2(128/120) = 0.09311) |
+| Clock rate | 299 edges in 35 s, 8.5346 /s vs 8.5333 expected (+151 ppm) |
+| Clock edge vs the peer's grid | mean −0.58 ms, sd 1.6 ms, max 3.7 ms (against rackhost's on-time schedule) |
+| 97.5 BPM | BPM CV −0.29956 V = 97.500 BPM, 6.5 edges/s |
+| BPM input (8vert 0.415 V) | session and peer go to 160.000 BPM, 10.67 edges/s |
+
+The edge error is measured against rackhost's on-time block schedule (the lower
+envelope of the SEND write times); against the late, observed block times it is
++4 to +9 ms, which is rackhost's wake-up lateness.
+
 ## Testing
 
 - `core/test`: simulations with two virtual clocks, rates offset by up to ±500 ppm,
