@@ -61,7 +61,9 @@ Modules (slug `rackbridge`):
   (default 1-4). Outputs V/OCT (C4 = 0 V, pitch bend included), GATE, RETRIG (1 ms),
   VEL, AT (channel or this note's poly pressure), PB (±5 V), CC A-D (0-10 V). Mono,
   last-note priority, legato. Every event fires on the exact frame Live gave it (see
-  "Live plugins"). One module per voice; several may share a channel.
+  "Live plugins"); with the transport running and a LINK in the patch, early events
+  wait for LINK's beat, so gates land on Live's audible grid (the context menu shows
+  how early or late notes arrive). One module per voice; several may share a channel.
 
 **Sync measurement in Live:** rackbridge Receive compares Live's song position
 (the ProcessContext ppq, only while the transport plays) with the beat that SEND

@@ -47,6 +47,8 @@ private:
 		int order;
 		uint8_t status, d1, d2;
 	};
+	bool beatValid_ = false;  // this block's song position (audio thread)
+	double beat0_ = 0, beatsPerSample_ = 0;
 	void workerTick();
 	void openStreams();
 

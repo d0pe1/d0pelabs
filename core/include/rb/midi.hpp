@@ -10,6 +10,13 @@
 // then. So an event lands on the same frame a sample written at its offset would: as
 // exact as audio (Live itself places notes on the first sample at or after the grid,
 // docs/DESIGN.md).
+//
+// While Live's transport runs, each event also carries its song position (beats). Live
+// computes every track ahead of what is heard by the set's overall delay compensation,
+// so the events reach Rack early or late depending on the set. A consumer with a LINK
+// beat line (which AUTO aligns to Live's audible grid) holds an early event until that
+// line reaches the event's position (midiHoldBeats), so the gate lands on the grid
+// whatever the set's compensation; a late event fires at once.
 #pragma once
 
 #include <algorithm>
@@ -18,6 +25,7 @@
 #include <string>
 
 #include "shm.hpp"
+#include "sync.hpp"
 
 namespace rb {
 
@@ -26,18 +34,29 @@ constexpr const char* kMidiStream = "midi";  // the timeline stream (rackbridge.
 struct MidiEvent {
 	uint64_t frame;  // stream frame the event belongs to
 	uint64_t token;  // the producer's stream token: events of an earlier producer are ignored
-	uint8_t status, d1, d2, pad;  // a MIDI message (status with channel)
-	uint32_t pad2;
+	double beat;  // Live's song position of the event (valid if flags & kBeatValid)
+	uint8_t status, d1, d2, flags;  // a MIDI message (status with channel)
+	uint32_t pad;
+	static constexpr uint8_t kBeatValid = 1;  // the transport was running
 };
-static_assert(sizeof(MidiEvent) == 24, "MidiEvent layout is shared memory");
+static_assert(sizeof(MidiEvent) == 32, "MidiEvent layout is shared memory");
+
+// How many beats an event at `eventBeat` is still ahead of `nowBeat`, compared by phase
+// within the quantum (Live's song position and the Link beat agree only modulo the
+// bar). Positive: hold it; 0: fire now (late, on time, or implausibly far ahead).
+inline double midiHoldBeats(double eventBeat, double nowBeat, double quantum, double tempo, double maxAheadSec = 0.25) {
+	const double d = wrapBeats(eventBeat - nowBeat, quantum);
+	return d > 0 && d * 60.0 / tempo <= maxAheadSec ? d : 0.0;
+}
 
 class MidiRing {
 public:
-	static constexpr uint32_t kMagic = 0x3144494Du;  // "MID1"
+	static constexpr uint32_t kMagic = 0x3244494Du;  // "MID2" (32-byte events with a beat)
 	static constexpr uint64_t kCapacity = 8192;  // events (power of two)
 
 	// `name`: the ring's shared-memory name after "rackbridge.v1." (tests use their own).
-	bool open(const std::string& name = "midi.events") {
+	// "midi.events2": the 32-byte layout (the 24-byte one was "midi.events").
+	bool open(const std::string& name = "midi.events2") {
 		if (!shm_.open(SharedMemory::sanitizeName("rackbridge.v1." + name),
 		               sizeof(Header) + kCapacity * sizeof(MidiEvent)))
 			return false;

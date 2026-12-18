@@ -797,7 +797,8 @@ void testSend(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 
 // A note-on / note-off on channel 3, CC1 and pitch bend through IMidiMapping, at known
 // sample offsets in known blocks; the event ring must hold them with frame = the
-// timeline stream's frame at block start + offset, in time order, with the right bytes.
+// timeline stream's frame at block start + offset, in time order, with the right bytes
+// and the song position (ppq at block start + offset, transport running).
 void testMidi(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	std::printf("\n== rackbridge MIDI: events stamped with stream frames ==\n");
 	Plug p;
@@ -835,6 +836,7 @@ void testMidi(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	struct Want {
 		uint64_t frame;
 		uint8_t status, d1, d2;
+		double beat;
 	};
 	std::vector<Want> want;
 	Pacer pace(o.block / o.rate);
@@ -842,6 +844,11 @@ void testMidi(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 		pace.next();
 		events.clear();
 		const uint64_t f0 = timeline.header()->writePos.load();
+		// transport running at 120 BPM: song position = blocks so far
+		p.ctx.state = ProcessContext::kPlaying | ProcessContext::kTempoValid | ProcessContext::kProjectTimeMusicValid;
+		p.ctx.tempo = 120;
+		p.ctx.projectTimeMusic = k * o.block * 2.0 / o.rate;
+		auto beatAt = [&](int32 off) { return p.ctx.projectTimeMusic + off * 2.0 / o.rate; };
 		auto note = [&](bool on, int32 off) {
 			Event e{};
 			e.busIndex = 0;
@@ -850,17 +857,18 @@ void testMidi(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 			if (on) e.noteOn = {2, 64, 0, 0.8f, 0, -1};
 			else e.noteOff = {2, 64, 0.f, -1, 0};
 			events.addEvent(e);
-			want.push_back({f0 + uint64_t(off), uint8_t(on ? 0x92 : 0x82), 64, uint8_t(on ? 102 : 0)});
+			want.push_back({f0 + uint64_t(off), uint8_t(on ? 0x92 : 0x82), 64, uint8_t(on ? 102 : 0), beatAt(off)});
 		};
 		auto param = [&](ParamID id, int32 off, double v, Want w) {
 			int32 qi = 0, pi = 0;
 			if (IParamValueQueue* q = p.inCh.addParameterData(id, qi)) q->addPoint(off, v, pi);
 			w.frame = f0 + uint64_t(off);
+			w.beat = beatAt(off);
 			want.push_back(w);
 		};
 		if (k == 100) note(true, 37);
-		if (k == 110) param(cc1, 50, 0.5, {0, 0xB2, 1, 64});
-		if (k == 115) param(bend, 0, 0.75, {0, 0xE2, 0, 0});
+		if (k == 110) param(cc1, 50, 0.5, {0, 0xB2, 1, 64, 0});
+		if (k == 115) param(bend, 0, 0.75, {0, 0xE2, 0, 0, 0});
 		if (k == 130) note(false, 5);
 		p.data.numSamples = o.block;
 		p.proc->process(p.data);
@@ -876,7 +884,8 @@ void testMidi(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 		++cur.at;
 		if (got < int(want.size())) {
 			const Want& w = want[size_t(got)];
-			if (e.frame != w.frame || e.status != w.status || e.d1 != w.d1 || e.d2 != w.d2) {
+			if (e.frame != w.frame || e.status != w.status || e.d1 != w.d1 || e.d2 != w.d2 ||
+			    !(e.flags & rb::MidiEvent::kBeatValid) || std::fabs(e.beat - w.beat) > 1e-9) {
 				++bad;
 				std::printf("    event %d: frame %llu status %02X %d %d, want frame %llu %02X %d %d\n", got,
 				            (unsigned long long)e.frame, e.status, e.d1, e.d2, (unsigned long long)w.frame, w.status, w.d1,
@@ -885,7 +894,7 @@ void testMidi(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 		}
 		++got;
 	}
-	check(ok && got == int(want.size()) && bad == 0, "%d events in the ring (want %zu), %d wrong frame or bytes", got,
+	check(ok && got == int(want.size()) && bad == 0, "%d events in the ring (want %zu), %d wrong frame, bytes or song position", got,
 	      want.size(), bad);
 	check(timeline.header()->channels.load() == 1, "timeline stream: 1 channel");
 	p.deactivate();

@@ -91,8 +91,19 @@ another producer token (Live restarted) are dropped and the voice is reset.
   fires the events: 100/100 within one sample of their impulse, worst 0 samples.
 - `tools/rbvst3host.cpp` (`midi`): note-on/off, CC1 and pitch bend at known offsets
   land in the ring with frame = block start + offset and the right bytes.
-- Not yet compensated: the round trip (Live → Rack → Live audio) arrives late by the
-  bridge latency on both ways, like any external synth.
+- Measured in the rig (2026-12-18, Live → VOICE gate vs LINK's 1 PPQN clock in Rack,
+  AcousticProbe): spread sd 0.11-0.14 ms (worst 0.23 ms; the bridge's drift loop and
+  Live's grid following the Link host clock, as with audio), but +25.3 ms late against
+  LINK's grid. A negative track delay on the note track or on the plug-in's track
+  changed nothing: Live computes every track at the same moment and only shifts their
+  outputs in the mixer; what moves MIDI earlier relative to the audible grid is the
+  set's overall delay compensation (e.g. Overbridge reporting ~52 ms), for all tracks.
+- So the lead depends on the set. Events carry their song position (ppq at the
+  event, only while the transport runs; ring `midi.events2`, 32-byte events). VOICE
+  holds an early event until LINK's beat line (AUTO-aligned to Live's audible grid)
+  reaches it, compared by phase within the quantum (`rb::midiHoldBeats`, at most
+  0.25 s ahead), and fires a late one at once; its context menu shows the last
+  note's lead or lateness. Transport stopped: no position, events fire on their frame.
 
 ### Shared Live → Rack buses
 

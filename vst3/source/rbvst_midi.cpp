@@ -14,6 +14,7 @@
 #include "rbvst_midi.h"
 
 #include "pluginterfaces/vst/ivstevents.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
 
 #include <algorithm>
 
@@ -106,6 +107,14 @@ tresult PLUGIN_API Midi::process(ProcessData& data) {
 	}
 	if (frames <= 0) return kResultOk;
 
+	// Song position at block start, when the transport runs: each event gets its own
+	// (Rack's VOICE holds early events until LINK's beat reaches it).
+	const ProcessContext* ctx = data.processContext;
+	constexpr uint32 kNeed = ProcessContext::kPlaying | ProcessContext::kTempoValid | ProcessContext::kProjectTimeMusicValid;
+	beatValid_ = ctx && (ctx->state & kNeed) == kNeed && ctx->tempo > 0;
+	beat0_ = beatValid_ ? ctx->projectTimeMusic : 0;
+	beatsPerSample_ = beatValid_ ? ctx->tempo / (60.0 * sampleRate_) : 0;
+
 	// Gather the block's MIDI in time order.
 	int n = 0;
 	auto add = [&](int32 offset, uint8_t status, int d1, int d2) {
@@ -170,7 +179,9 @@ tresult PLUGIN_API Midi::process(ProcessData& data) {
 			const uint64_t f0 = tx_.nextFrame();
 			const uint64_t token = tx_.token();
 			for (int i = 0; i < n; ++i)
-				ring_.push({f0 + uint64_t(pending_[i].offset), token, pending_[i].status, pending_[i].d1, pending_[i].d2, 0, 0});
+				ring_.push({f0 + uint64_t(pending_[i].offset), token, beat0_ + pending_[i].offset * beatsPerSample_,
+				            pending_[i].status, pending_[i].d1, pending_[i].d2,
+				            uint8_t(beatValid_ ? rb::MidiEvent::kBeatValid : 0), 0});
 			for (int32 done = 0; done < frames;) {
 				const int32 c = std::min<int32>(frames - done, int32(zeros_.size()));
 				const float* src[1] = {zeros_.data()};

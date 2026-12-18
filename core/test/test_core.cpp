@@ -579,7 +579,7 @@ bool runMidiVoice() {
 	rb::MidiVoice v;
 	v.channel = 2;
 	v.ccNum[0] = 74;
-	auto ev = [](uint8_t s, int a, int b) { return rb::MidiEvent{0, 0, s, uint8_t(a), uint8_t(b), 0, 0}; };
+	auto ev = [](uint8_t s, int a, int b) { return rb::MidiEvent{0, 0, 0.0, s, uint8_t(a), uint8_t(b), 0, 0}; };
 	bool ok = true;
 	auto expect = [&](bool c, const char* what) {
 		if (!c) std::printf("     MidiVoice: %s\n", what);
@@ -600,6 +600,11 @@ bool runMidiVoice() {
 	expect(v.gate(), "velocity-0 note-on of a note not held leaves 72");
 	v.apply(ev(0xB2, 123, 0));
 	expect(!v.gate(), "all notes off");
+	// Holding by song position vs the Link beat (phase within a 4-beat bar, 120 BPM).
+	expect(std::fabs(rb::midiHoldBeats(9.05, 1.0, 4, 120) - 0.05) < 1e-9, "event 0.05 beat ahead (song pos 9.05 vs Link 1.0): hold 0.05");
+	expect(rb::midiHoldBeats(8.95, 1.0, 4, 120) == 0, "event behind the Link beat: fire now");
+	expect(rb::midiHoldBeats(10.0, 1.0, 4, 120) == 0, "a whole beat (0.5 s) ahead is implausible: fire now");
+	expect(std::fabs(rb::midiHoldBeats(4.02, 3.98, 4, 120) - 0.04) < 1e-9, "across the bar line: hold 0.04");
 	std::printf("%-4s %-31s legato, bend, CC, pressure, all-notes-off\n", ok ? "ok" : "FAIL", "midi voice");
 	return ok;
 }
@@ -641,7 +646,7 @@ bool runMidiTiming() {
 			std::fill(l.begin(), l.end(), 0.f);
 			while (nextEvent < f0 + pB) {
 				l[size_t(nextEvent - f0)] = 1.f;
-				rb::MidiEvent e{nextEvent, tx.token(), 0x90, 60, 100, 0, 0};
+				rb::MidiEvent e{nextEvent, tx.token(), 0.0, 0x90, 60, 100, 0, 0};
 				ring.push(e);
 				nextEvent += 9600 + std::uniform_int_distribution<int>(0, 127)(rng);
 			}

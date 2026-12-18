@@ -9,6 +9,12 @@
 // within one sample of where an audio sample written at the same offset would arrive
 // (simulator: core/test/test_core.cpp, "midi events vs audio"). One module = one voice;
 // several modules may listen to the same channel.
+//
+// With Live's transport running, events also carry their song position. Live computes
+// ahead of what is heard by the set's overall delay compensation, so events arrive early
+// or late depending on the set; an early one waits here until LINK's beat line (aligned
+// to Live's audible grid by AUTO) reaches its position, so the gate lands on the grid.
+// The context menu shows how early or late events arrive.
 #include <rb/midi.hpp>
 #include <rb/receiver.hpp>
 
@@ -16,6 +22,7 @@
 #include <mutex>
 
 #include "plugin.hpp"
+#include "timeline.hpp"
 
 struct Voice : Module, Serviced {
 	enum ParamId { CHANNEL_PARAM, BEND_PARAM, ENUMS(CC_PARAM, 4), NUM_PARAMS };
@@ -37,6 +44,17 @@ struct Voice : Module, Serviced {
 	rb::MidiVoice voice;
 	dsp::PulseGenerator retrig;
 	int lightDiv = 0;
+	// Events waiting for LINK's beat line (in order; untimed ones queue behind timed ones).
+	static constexpr int kHeld = 512;
+	struct Held {
+		rb::MidiEvent e;
+		double target;  // Link beat to fire at; -1e300: as soon as it is first in line
+	};
+	Held held[kHeld];
+	int heldHead = 0, heldCount = 0;
+	// How early (+) or late (-) the last timed note-on arrived against LINK's beat, in ms.
+	std::atomic<double> uiLeadMs{0};
+	std::atomic<bool> uiLeadValid{false};
 
 	Voice() {
 		config(NUM_PARAMS, 0, NUM_OUTPUTS, NUM_LIGHTS);
@@ -95,15 +113,44 @@ struct Voice : Module, Serviced {
 				cursorSet = true;
 				token = t;
 				voice.allOff();
+				heldCount = 0;
 			}
+			rb::BeatMap map;
+			const bool beatLine = timelineRead(map) && map.valid && map.tempo > 0;
+			const double nowBeat = beatLine ? map.beatAt(args.frame) : 0;
 			double pos, rate;
 			if (rx.blockSource(pos, rate)) {
 				linked = true;
 				rb::MidiEvent e;
 				while (ring.peek(cur, e) && double(e.frame) <= pos + 0.5) {
-					if (e.token == token && voice.apply(e)) retrig.trigger(1e-3f);
 					++cur.at;
+					if (e.token != token) continue;
+					double target = -1e300;
+					if (beatLine && (e.flags & rb::MidiEvent::kBeatValid)) {
+						const double d = rb::midiHoldBeats(e.beat, nowBeat, map.quantum, map.tempo);
+						if ((e.status & 0xF0) == 0x90 && e.d2 > 0) {
+							uiLeadMs.store(rb::wrapBeats(e.beat - nowBeat, map.quantum) * 60000.0 / map.tempo,
+							               std::memory_order_relaxed);
+							uiLeadValid.store(true, std::memory_order_relaxed);
+						}
+						if (d > 0) target = nowBeat + d;
+					}
+					if (heldCount == 0 && target == -1e300) {
+						if (voice.apply(e)) retrig.trigger(1e-3f);
+					} else if (heldCount < kHeld) {
+						Held& h = held[(heldHead + heldCount++) % kHeld];
+						h.e = e;
+						h.target = target;
+					} else if (voice.apply(e)) {  // queue full: never drop an event
+						retrig.trigger(1e-3f);
+					}
 				}
+			}
+			// Release what LINK's beat has reached (all of it if the beat line is gone).
+			while (heldCount > 0 && (!beatLine || held[heldHead].target <= nowBeat)) {
+				if (voice.apply(held[heldHead].e)) retrig.trigger(1e-3f);
+				heldHead = (heldHead + 1) % kHeld;
+				--heldCount;
 			}
 			mtx.unlock();
 		}
@@ -171,6 +218,21 @@ struct VoiceWidget : ModuleWidget {
 		}
 		addLabel(this, Vec(cx - 9.f, 86.5f), "CC #", 6.f);
 		addLabel(this, Vec(cx + 9.f, 86.5f), "CC", 6.f);
+	}
+
+	void appendContextMenu(Menu* menu) override {
+		Voice* m = getModule<Voice>();
+		if (!m) return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Timing against LINK's beat (transport running)"));
+		if (!m->uiLeadValid.load()) {
+			menu->addChild(createMenuLabel("no timed note yet (needs LINK and a running transport)"));
+			return;
+		}
+		const double ms = m->uiLeadMs.load();
+		menu->addChild(createMenuLabel(ms >= 0 ? string::f("notes arrive %.2f ms early: held, land on the grid", ms)
+		                                       : string::f("notes arrive %.2f ms late: Live's delay compensation is "
+		                                                   "smaller than the round trip", -ms)));
 	}
 };
 
