@@ -104,6 +104,11 @@ another producer token (Live restarted) are dropped and the voice is reset.
   reaches it, compared by phase within the quantum (`rb::midiHoldBeats`, at most
   0.25 s ahead), and fires a late one at once; its context menu shows the last
   note's lead or lateness. Transport stopped: no position, events fire on their frame.
+- Measured with the hold (2026-12-18, same rig, Overbridge reporting 53.1 ms so the
+  set compensates 2549 samples): VOICE gate vs LINK's 1 PPQN clock in Rack, 20
+  quarter notes: +0.000 .. +0.021 ms (0-1 sample), sd 0.010 ms; gate spacing sd
+  0.034 ms, the same as LINK's own clock. Live MIDI now lands on LINK's grid, which
+  AUTO aligns to Live's audible grid.
 
 ### Shared Live → Rack buses
 
