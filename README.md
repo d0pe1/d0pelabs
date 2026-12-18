@@ -35,7 +35,7 @@ Modules (slug `rackbridge`):
   Outputs 1-8 plus POLY with the stream's channel count. The screen and the context
   menu show latency, drift (ppm), margin, underruns, and whether the sender is alive
   and the loop locked. The context menu can log the stats to Rack's log every 5 s.
-- **LINK**: Ableton Link clock. Outputs CLOCK (50 % gate at 1-48 PPQN), RESET
+- **LINK**: Ableton Link clock. Outputs CLOCK (50 % gate at 1-48 PPQN; other rates: CLOCKS), RESET
   (1 ms at each bar start), RUN, BEAT and BAR phase ramps (0-10 V), BPM
   (1 V/oct, 0 V = 120 BPM). Inputs BPM (same scale; sets the session tempo while
   connected), START, STOP. OFFSET (±50 ms) shifts everything earlier by the output
@@ -46,6 +46,13 @@ Modules (slug `rackbridge`):
   offset and the measured lateness. The learned value is saved with the patch.
   Needs Link on with Live as a peer, a SEND whose bus a Receive in Live plays, and
   Live's transport running. The first LINK module in a patch drives it.
+- **CLOCKS**: LINK expander. Snap it to the right of LINK (or of another CLOCKS)
+  for eight more clock outputs, each with its own rate: /16 to /2 (one tick every
+  N beats) and x1 to x96 per beat (x32 for a 32 PPQN sequencer, x3/x6/x12/x24 for
+  triplets). The ticks come straight from the Link beat line, not from a clock
+  multiplier, so they follow tempo changes at once and stay on Live's grid; a
+  divided clock lands on beats that are multiples of its length (/4 on every bar
+  in 4/4). The green light shows it is next to a LINK.
 
 **Sync measurement in Live:** rackbridge Receive compares Live's song position
 (the ProcessContext ppq, only while the transport plays) with the beat that SEND

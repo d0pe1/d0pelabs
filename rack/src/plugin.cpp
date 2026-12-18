@@ -15,6 +15,7 @@ void init(Plugin* p) {
 	p->addModel(modelSend);
 	p->addModel(modelRecv);
 	p->addModel(modelLink);
+	p->addModel(modelClocks);
 }
 
 std::string busName(int bus) {

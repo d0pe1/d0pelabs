@@ -9,6 +9,8 @@
 #include <mutex>
 #include <optional>
 
+#include <rb/clock.hpp>
+
 #include "plugin.hpp"
 #include "timeline.hpp"
 
@@ -75,7 +77,8 @@ struct LinkModule : Module, Serviced {
 	double applied = 0;  // auto term in effect (ms)
 	double followAuto = 0;  // owner's auto term, when another LINK owns the timeline
 	int64_t lastCaptureFrame = INT64_MIN / 2;
-	int64_t lastBar = INT64_MIN, lastTick = 0;
+	int64_t lastBar = INT64_MIN;
+	rb::ClockEdge clockEdge;
 	double lastBeat = 0;
 	bool lastRun = false;
 	bool pendingStart = false, pendingStop = false;
@@ -274,29 +277,36 @@ struct LinkModule : Module, Serviced {
 		if (barPhase < 0) barPhase += q;
 		const bool run = sync ? st.isPlaying() : true;
 
-		// Edges count forward only: a small step back of the beat (a peer nudging the
-		// timeline) must not fire a tick or a bar twice. A big step back (more than
-		// a quarter beat: transport relocated) re-arms both.
-		const double tick = beat * ppqn;
-		const int64_t tickIdx = int64_t(std::floor(tick));
-		const double tickFrac = tick - std::floor(tick);
+		// Clock ticks: rb::ClockEdge (forward only, late-start catch-up; core/include/rb/clock.hpp).
+		// Bars count forward only too: a small step back of the beat (a peer nudging the
+		// timeline) must not fire a bar twice; a step back of more than a quarter beat
+		// (transport relocated) re-arms.
+		const bool clockHigh = clockEdge.process(beat, run, double(ppqn), args.sampleTime);
 		const int64_t bar = int64_t(std::floor(beat / q));
 		if (lastBar == INT64_MIN || !run) {
-			lastTick = tickIdx;  // module start or stopped: no edge
-			lastBar = bar;
+			lastBar = bar;  // module start or stopped: no edge
 		} else if (beat < lastBeat - 0.25 || !lastRun) {
-			// relocated or just started: fire now only if we are at the start of a tick / bar
-			lastTick = tickFrac < 0.25 ? tickIdx - 1 : tickIdx;
-			lastBar = barPhase * ppqn < 0.25 ? bar - 1 : bar;
+			// relocated or just started: fire now only if we are at the start of the bar
+			lastBar = barPhase < 0.25 ? bar - 1 : bar;
 		}
-		if (run && tickIdx > lastTick) lastTick = tickIdx;
 		if (run && bar > lastBar) {
 			lastBar = bar;
 			resetPulse.trigger(1e-3f);
 		}
-		const bool clockHigh = run && tickIdx == lastTick && tickFrac < 0.5;
 		lastBeat = beat;
 		lastRun = run;
+
+		// CLOCKS expanders on the right get the beat line (one sample later per hop).
+		if (rightExpander.module && rightExpander.module->model == modelClocks) {
+			ClockMessage* m = static_cast<ClockMessage*>(rightExpander.module->leftExpander.producerMessage);
+			m->beat = beat;
+			m->beatsPerSample = tempo / 60.0 * args.sampleTime;
+			m->quantum = q;
+			m->run = run;
+			m->valid = true;
+			m->hops = 0;
+			rightExpander.module->leftExpander.requestMessageFlip();
+		}
 
 		outputs[CLOCK_OUTPUT].setVoltage(clockHigh ? 10.f : 0.f);
 		outputs[RESET_OUTPUT].setVoltage(resetPulse.process(args.sampleTime) ? 10.f : 0.f);

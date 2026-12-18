@@ -30,6 +30,12 @@
       "name": "LINK",
       "description": "Ableton Link clock: tempo, beat and bar phase, start/stop",
       "tags": ["Clock generator", "External"]
+    },
+    {
+      "slug": "Clocks",
+      "name": "CLOCKS",
+      "description": "LINK expander: eight clock outputs at any rate (/16 to x96 per beat), phase-locked to the Link timeline",
+      "tags": ["Clock generator", "Clock modulator", "Expander"]
     }
   ]
 }

@@ -14,7 +14,7 @@ program keeps its own audio device, and audio travels between them in memory.
 | Part | Where | What |
 | --- | --- | --- |
 | `rbcore` | `core/include/rb/` | Header-only C++17: shared-memory stream, polyphase windowed-sinc resampler, PI drift controller, `Sender` / `Receiver`. Reusable reference DSP. |
-| Rack plugin | `rack/` | Modules: **LINK** (Ableton Link clock), **SEND** and **RECV** (rbcore streams). |
+| Rack plugin | `rack/` | Modules: **LINK** (Ableton Link clock) with its **CLOCKS** expander, **SEND** and **RECV** (rbcore streams). |
 | VST3 plugin | `vst3/` | **rackbridge Receive** and **rackbridge Send** for Live (or any VST3 host). |
 | Link Audio | later | Rack modules speaking Ableton Link Audio, for Live 12.4+ native interop and other machines. |
 
@@ -83,6 +83,18 @@ in ms, tuned once). Outputs: clock (PPQN selectable), reset on bar, run gate, be
 phase ramp, bar phase ramp, BPM as CV. Inputs: tempo CV and start/stop (start/stop
 sync is optional in Link).
 
+- Clock ticks (LINK's CLOCK and every CLOCKS output) come from `rb::ClockEdge`
+  (`core/include/rb/clock.hpp`): tick k sits at beat k/rate on the session's beat
+  line. Counting sequencers must see every tick exactly once, so ticks count forward
+  only (a peer nudging the timeline back fires nothing twice; a step back of more
+  than a quarter beat is a relocation); a start or relocation within a quarter beat
+  after a beat counts from that beat, and ticks a late start announcement already
+  skipped are played as a burst of 1 ms triggers (at most 16), so a 32 PPQN
+  sequencer still lands on the right step; a rate change or a stop re-arms without
+  a pulse. Simulator cases in `core/test/test_core.cpp` (`clock ...`).
+- CLOCKS gets LINK's beat (offsets applied), beats per sample, quantum and run
+  through Rack's expander messages, one sample late per hop; it adds
+  (hops + 1) x beats per sample, so its edges line up with LINK's own outputs.
 - One `ableton::Link` per process, shared by every LINK module (and every Rack Pro
   instance in a DAW), so Rack is one peer. `enable()` is not real-time safe, so the
   plugin's worker thread applies the ENABLE switch (Link is on while any module wants

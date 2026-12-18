@@ -7,6 +7,7 @@
 // true clock ratio, latency stays near the floor the block sizes allow, and a sine
 // survives the bridge (THD+N in 100 ms windows, pitch error and wobble).
 
+#include <rb/clock.hpp>
 #include <rb/receiver.hpp>
 #include <rb/sync.hpp>
 
@@ -571,6 +572,88 @@ bool runSyncNoLink() {
 	return ok;
 }
 
+// rb::ClockEdge: a 145 BPM beat line at 48 kHz; counts rising edges between two beats.
+// `runFrom`: the beat at which the clock first sees run (a late start announcement);
+// `jumpAt`/`jumpTo`: the beat moves to `jumpTo` once it passes `jumpAt`;
+// `rateAt`/`rate2`: the rate changes there.
+struct EdgeRun {
+	double rate = 32, beats = 4, runFrom = 0, jumpAt = -1, jumpTo = 0, rateAt = -1, rate2 = 0;
+};
+std::vector<double> clockEdges(const EdgeRun& e) {
+	const double sr = 48000, bps = 145.0 / 60.0;
+	rb::ClockEdge c;
+	std::vector<double> edges;
+	bool prev = false, jumped = false;
+	double off = 0;
+	for (int64_t n = -480; ; ++n) {
+		double beat = n / sr * bps + off;
+		if (e.jumpAt >= 0 && !jumped && beat >= e.jumpAt) jumped = true, off += e.jumpTo - beat, beat = e.jumpTo;
+		if (beat >= e.beats && (jumped || e.jumpAt < 0)) break;
+		const double rate = e.rateAt >= 0 && beat >= e.rateAt ? e.rate2 : e.rate;
+		const bool g = c.process(beat, beat >= e.runFrom, rate, 1 / sr);
+		if (g && !prev) edges.push_back(beat);
+		prev = g;
+	}
+	return edges;
+}
+
+bool runClockEdge() {
+	bool all = true;
+	auto report = [&](const char* name, bool ok, const std::string& detail) {
+		std::printf("%-4s %-31s %s\n", ok ? "ok" : "FAIL", name, detail.c_str());
+		all = all && ok;
+	};
+	{  // steady x32: one edge per tick, on time (within a sample)
+		const std::vector<double> ed = clockEdges({});
+		double worst = 0;
+		for (size_t k = 0; k < ed.size(); ++k) worst = std::max(worst, std::fabs(ed[k] - k / 32.0));
+		const double worstMs = worst / (145.0 / 60.0) * 1000;
+		report("clock x32, 4 beats", ed.size() == 128 && worstMs < 0.03,
+		       std::to_string(ed.size()) + " edges (want 128), worst " + std::to_string(worstMs) + " ms");
+	}
+	{  // start announced 20 ms late (0.048 beat = 1.5 ticks at x32): skipped ticks burst in
+		EdgeRun e;
+		e.runFrom = 0.048, e.beats = 2;
+		const std::vector<double> ed = clockEdges(e);
+		const bool onTime = ed.size() > 3 && std::fabs(ed[3] - 3 / 32.0) < 1e-3;
+		report("clock x32, start 20 ms late", ed.size() == 64 && onTime,
+		       std::to_string(ed.size()) + " edges in 2 beats (want 64), 4th on its tick: " + (onTime ? "yes" : "no"));
+	}
+	{  // divide: every 4 beats, on beats 0 and 4
+		EdgeRun e;
+		e.rate = 0.25, e.beats = 8;
+		const std::vector<double> ed = clockEdges(e);
+		report("clock /4, 8 beats", ed.size() == 2 && ed[0] < 1e-3 && std::fabs(ed[1] - 4) < 1e-3,
+		       std::to_string(ed.size()) + " edges (want 2, on beats 0 and 4)");
+	}
+	{  // start mid-beat (beat 2.6): no burst, next tick on time
+		EdgeRun e;
+		e.rate = 4, e.runFrom = 2.6;
+		const std::vector<double> ed = clockEdges(e);
+		report("clock x4, start mid-beat", ed.size() == 5 && std::fabs(ed[0] - 2.75) < 1e-3,
+		       std::to_string(ed.size()) + " edges (want 5, first on 2.75)");
+	}
+	{  // rate change x4 -> x8 at beat 1.1: no extra edge, then x8 ticks
+		EdgeRun e;
+		e.rate = 4, e.beats = 2, e.rateAt = 1.1, e.rate2 = 8;
+		const std::vector<double> ed = clockEdges(e);
+		report("clock x4 -> x8 at beat 1.1", ed.size() == 12, std::to_string(ed.size()) + " edges (want 5 + 7: x8 ticks from 1.125)");
+	}
+	{  // a peer nudges the timeline back 0.01 beat at x32: no tick twice
+		EdgeRun e;
+		e.jumpAt = 1.505, e.jumpTo = 1.495, e.beats = 2;
+		const std::vector<double> ed = clockEdges(e);
+		report("clock x32, nudge back 0.01 beat", ed.size() == 64, std::to_string(ed.size()) + " edges (want 64)");
+	}
+	{  // relocate back to beat 0 at beat 3: counts from 0 again
+		EdgeRun e;
+		e.rate = 1, e.jumpAt = 3.0005, e.jumpTo = 0, e.beats = 2;
+		const std::vector<double> ed = clockEdges(e);
+		report("clock x1, relocate 3 -> 0", ed.size() == 6, std::to_string(ed.size()) + " edges (want 4 + 2)");
+	}
+	return all;
+}
+
 }  // namespace
 
 int main() {
@@ -629,6 +712,8 @@ int main() {
 	if (!runSyncFields()) ++failed;
 	++i;
 	if (!runSyncNoLink()) ++failed;
+	++i;
+	if (!runClockEdge()) ++failed;
 	std::printf("%d/%d scenarios passed\n", i - failed, i);
 	return failed ? 1 : 0;
 }

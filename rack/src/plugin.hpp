@@ -12,6 +12,18 @@ extern Plugin* pluginInstance;
 extern Model* modelSend;
 extern Model* modelRecv;
 extern Model* modelLink;
+extern Model* modelClocks;
+
+// LINK -> CLOCKS expander message (Rack expander buffers: one sample per hop). The
+// receiver adds (hops + 1) * beatsPerSample to `beat` to be in step with LINK.
+struct ClockMessage {
+	double beat = 0;  // LINK's beat at its frame (offsets applied: what its CLOCK uses)
+	double beatsPerSample = 0;
+	double quantum = 4;
+	bool run = false;
+	bool valid = false;  // false until LINK has a session state
+	int hops = 0;  // expanders between LINK and the sender of this message
+};
 
 // Stream level convention: the stream carries floats where ±1.0 is the DAW's full
 // scale. Rack audio is ±5 V, so SEND divides by kVoltsPerUnit and RECV multiplies.
