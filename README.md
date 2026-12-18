@@ -110,6 +110,20 @@ is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack 
   **From Rack** choose bus A (B-D follow), plus Margin and Auto for the receivers.
 - All three report 0 latency, so Live's delay compensation never changes.
 
+## Templates (2026-12-18)
+
+- **Rack:** `%LOCALAPPDATA%\Rack2\patchesackbridge template.vcv`, also installed as
+  Rack's default for File → New (`%LOCALAPPDATA%\Rack2	emplate.vcv`). LINK + CLOCKS,
+  MixMaster + AuxSpander into SEND bus 1 (1/2 main, 3/4-9/10 aux A-D, white cables),
+  VOICE 1-4 on channels 1-4, Notes with the bus layout and the cable colour legend,
+  Glue, CableColourKey, RackMCP Bridge. The previous default is kept at
+  `Documentsackbridgeackupsack-template-before-rackbridge-2026-12-18.vcv`.
+- **Live:** the rig set, plus (one colour, to be grouped as "VCV"): VCV Main (Receive
+  bus 1, 1/2), rackbridge MIDI, Voice 1-4 (input KeyLab, MIDI To "n-rackbridge MIDI"),
+  and a Receive first on returns A-D (bus 1, 3/4-9/10, Mix add). Needs a set
+  compensation larger than the round trip (~25 ms; Overbridge gives 53 ms) for MIDI to
+  land on the grid; VOICE's context menu says if notes arrive late.
+
 Build (MSYS2 MINGW64, Rack SDK 2.6.x):
 
 ```sh
