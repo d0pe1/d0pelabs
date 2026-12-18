@@ -67,6 +67,19 @@ if(MINGW)
     target_link_libraries(rackbridge PRIVATE advapi32)
 endif()
 
+# Measurement only (own bundle, never part of rackbridge.vst3): where does the host
+# put MIDI events inside a block? See source/rbvst_timingprobe.cpp.
+smtg_add_vst3plugin(rackbridge-probe
+    ${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/vstsinglecomponenteffect.cpp
+    ${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/vstsinglecomponenteffect.h
+    source/rbvst_timingprobe.cpp
+)
+target_compile_features(rackbridge-probe PUBLIC cxx_std_17)
+target_link_libraries(rackbridge-probe PRIVATE sdk)
+if(MINGW)
+    target_link_options(rackbridge-probe PRIVATE ${RB_STATIC_LINK})
+endif()
+
 # --- test tools (sources in tools/) -------------------------------------------
 
 add_executable(rbprobe EXCLUDE_FROM_ALL ${RB_ROOT}/tools/rbprobe.cpp)
