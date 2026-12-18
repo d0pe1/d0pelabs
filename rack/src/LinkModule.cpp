@@ -359,13 +359,25 @@ struct LinkModule : Module, Serviced {
 		// Rounded to 0.01 ms: the learned value creeps while Live plays, and a full-precision
 		// float made the patch look changed all the time (and broke rack-mcp's fingerprints).
 		const double ms = pending >= 0 ? pending : uiLearned.load();
-		json_object_set_new(root, "autoOffsetMs", json_real(std::round(ms * 100.0) / 100.0));
+		// Rounding alone was not enough: while Live plays the value still crept by
+		// 0.02 ms between two reads, so rack-mcp's commits kept failing with
+		// PATCH_CONFLICT. The saved value now moves only when the learned one has
+		// drifted 0.5 ms from it (well below anything audible), in 0.1 ms steps.
+		if (savedMs < 0.0 || std::fabs(ms - savedMs) >= 0.5) savedMs = std::round(ms * 10.0) / 10.0;
+		json_object_set_new(root, "autoOffsetMs", json_real(savedMs));
 		return root;
 	}
 
 	void dataFromJson(json_t* root) override {
-		if (json_t* v = json_object_get(root, "autoOffsetMs")) loadLearned.store(std::max(0.0, json_number_value(v)));
+		if (json_t* v = json_object_get(root, "autoOffsetMs")) {
+			const double ms = std::max(0.0, json_number_value(v));
+			loadLearned.store(ms);
+			savedMs = ms;
+		}
 	}
+
+	// The auto offset as last saved (UI thread only: dataToJson/dataFromJson).
+	double savedMs = -1.0;
 };
 
 struct LinkWidget : ModuleWidget {
