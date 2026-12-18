@@ -81,6 +81,10 @@ struct LinkModule : Module, Serviced {
 	rb::ClockEdge clockEdge;
 	double lastBeat = 0;
 	bool lastRun = false;
+	// The start being waited for: its announced time (as a key) and the Link beat
+	// (a bar line) the clock starts on.
+	int64_t startKeyUs = INT64_MIN;
+	double startBeat = 0;
 	bool pendingStart = false, pendingStop = false;
 	bool linkOn = false;
 	size_t peers = 0;
@@ -280,7 +284,24 @@ struct LinkModule : Module, Serviced {
 		// (the yellow bar in Live's position display). hostUs is this frame's (offset)
 		// time, so the clock starts exactly when Live's playback does.
 		const bool scheduled = double(st.timeForIsPlaying().count()) <= hostUs;
-		const bool run = sync ? (st.isPlaying() == scheduled) : true;
+		bool run = sync ? (st.isPlaying() == scheduled) : true;
+		// Measured with tools/linkwatch (2026-12-19): Live announces "playing" for the
+		// moment space is pressed, mid-bar, and then starts its own playback at the next
+		// bar of the Link timeline (the yellow bar). So a start that lands mid-bar holds
+		// the clock until that bar line; a start on a bar line (our START input, peers
+		// that schedule with requestBeatAtStartPlayingTime) runs at once. Joining while a
+		// peer already plays finds that bar line in the past and runs at once too.
+		if (sync && st.isPlaying()) {
+			const int64_t key = st.timeForIsPlaying().count();
+			if (key != startKeyUs) {
+				startKeyUs = key;
+				const double sb = st.beatAtTime(st.timeForIsPlaying(), q);
+				double ph = std::fmod(sb, q);
+				if (ph < 0) ph += q;
+				startBeat = (ph < 0.02 || ph > q - 0.02) ? std::round(sb / q) * q : std::ceil(sb / q) * q;
+			}
+			run = run && beat >= startBeat - 1e-9;
+		}
 
 		// Clock ticks: rb::ClockEdge (forward only, late-start catch-up; core/include/rb/clock.hpp).
 		// Bars count forward only too: a small step back of the beat (a peer nudging the
