@@ -255,7 +255,15 @@ Results:
   512/+150 ppm.
 - **Core sync scenarios.** The residual after convergence is now 0.01–0.03 ms, against
   0.16–0.19 ms before.
-- **Not yet repeated in Live** with these fixes.
+- **Repeated in Live with the fixes** (take Rack REC 0006 / Live REC 0004). The
+  reference is Live's own click, as a warped Re-Pitch loop recorded in the same take.
+  `gridcheck.py --ref` compares the two beat by beat.
+  - Rack minus Live: median +0.068 ms (about 3 samples), sd 0.15 ms, over 58 beats. The
+    4th beat of each bar is left out, because Live's loop-wrap crossfade moves its own
+    click about 0.8 ms early there.
+  - Rack's beat-to-beat spacing: sd 0.061 ms, against ±0.2 ms before the fixes.
+  - Measured against a fixed sample grid, both clicks wander together by ±0.3 ms. That is
+    Live keeping its grid on Link's host clock while the audio interface runs on its own.
 
 ## Rack plugin threading
 
