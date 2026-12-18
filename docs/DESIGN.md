@@ -228,6 +228,35 @@ The LINK/SEND plumbing builds and runs the same `HostLine` / `BeatMap` /
 `AutoOffset` code as the simulator, but no Rack + Live run has happened, because
 that would join the production Link session.
 
+### First real run: Rack 2.6.6 Pro + Live 12.4.17 (2026-12-18)
+
+The setup:
+- Live is the Link master at 145 BPM, with start/stop sync on.
+- In Rack, LINK runs at 4 PPQN into a Count Modula Clock Divider. Its ÷4 output drives a
+  VCV Drums Kick, and the raw trigger goes to SEND ch 2.
+- In Live, Receive sits on a track and a second track records it (Post FX).
+- `tools/gridcheck.py` measures the recorded rising edges against the grid.
+
+Results:
+- **Live's own path.** An unwarped audio clip from `tools/make_click.py`, recorded the
+  same way, lands at 0.00 to +0.18 ms. Live's recording path adds no meaningful offset,
+  which supports the ppq assumption. The first click after a clip launch sits later
+  because of Live's clip-edge fade.
+- **Rack, before the fixes below.** The click lands at +0.3 to +1.0 ms, median +0.59 ms,
+  with ±0.2 ms from beat to beat. Receive measured +0.12 ms, which was inside the old
+  0.3 ms deadband, so AUTO had stopped correcting. The beat-to-beat wobble is the old
+  offset-only HostLine sawing against Rack's sample-clock drift.
+- **Fixes.**
+  - HostLine now tracks both offset and rate: a PI loop on the lower envelope of each
+    0.5 s window of block-start errors.
+  - The AutoOffset deadband went from 0.3 ms to 0.05 ms.
+- **Offline simulation of 64/256/512-frame blocks at −300 / 0 / +150 ppm.** The line's
+  peak-to-peak jitter is at most 0.067 ms, against up to 1.3 ms for the old filter at
+  512/+150 ppm.
+- **Core sync scenarios.** The residual after convergence is now 0.01–0.03 ms, against
+  0.16–0.19 ms before.
+- **Not yet repeated in Live** with these fixes.
+
 ## Rack plugin threading
 
 SEND and RECV open their stream on a plugin-wide worker thread (bus change, retry

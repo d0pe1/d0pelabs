@@ -30,17 +30,24 @@ inline double wrapBeats(double d, double q) {
 // usPerSample`; a pause of more than 250 us between calls marks a block start,
 // where the line is compared with the clock. A host can wake late (and then catch
 // up with blocks back to back) but never early, so the line follows the EARLY side:
-// an early block pulls it down by half the error, a late one nudges it up by 0.05 %
-// of the error (enough to follow a sample clock that is 100s of ppm slow against the
-// system clock). A symmetric filter would chase late wakes and move the beat back.
+// the smallest block-start error of each 0.5 s window (the lower envelope of the
+// wakes) drives a PI loop on both the offset and the rate. Tracking the rate matters:
+// an offset-only filter saws against a sample clock that drifts from the system clock
+// (0.36 ms peak-to-peak at 256-frame blocks and 150 ppm; this loop stays within about
+// 3 samples, see docs/DESIGN.md). A symmetric filter would chase late wakes and move
+// the beat back.
 class HostLine {
 public:
+	static constexpr double kWindowUs = 500000.0;
+	static constexpr double kKp = 0.25;  // share of the window's error taken into the offset
+	static constexpr double kKi = 0.04;  // ... and into the rate (per window length)
+	static constexpr double kMaxRate = 2e-3;  // +-2000 ppm
+
 	void reset() { sr_ = 0; }
 	// `frame` advances by one per call. Returns true at a host block start (or a jump).
 	bool update(int64_t frame, int64_t nowUs, double sampleRate) {
 		const int64_t gap = nowUs - lastCallUs_;
 		lastCallUs_ = nowUs;
-		usPerSample_ = 1e6 / sampleRate;
 		const double err = double(nowUs) - hostUs(frame);
 		bool newBlock = false;
 		// (Inside a burst the line runs ahead of the clock by up to one block, so only
@@ -48,12 +55,26 @@ public:
 		if (sr_ != sampleRate || err > 100000.0 || (gap > 250 && err < -100000.0)) {
 			// first call, new rate, or a stall / host restart: jump
 			sr_ = sampleRate;
+			rate_ = 0;
+			usPerSample_ = 1e6 / sampleRate;
 			baseUs_ = double(nowUs);
 			baseFrame_ = frame;
+			winStartUs_ = double(nowUs);
+			winMin_ = 1e300;
 			newBlock = true;
 		} else if (gap > 250) {
-			baseUs_ += err < 0 ? 0.5 * err : 0.0005 * err;
 			newBlock = true;
+			winMin_ = std::min(winMin_, err);
+			if (double(nowUs) - winStartUs_ >= kWindowUs) {
+				// Re-anchor at this frame first, so a rate change bends the line here
+				// instead of swinging it around an old anchor.
+				baseUs_ = hostUs(frame) + kKp * winMin_;
+				baseFrame_ = frame;
+				rate_ = std::clamp(rate_ + kKi * winMin_ / kWindowUs, -kMaxRate, kMaxRate);
+				usPerSample_ = 1e6 / sampleRate * (1.0 + rate_);
+				winStartUs_ = double(nowUs);
+				winMin_ = 1e300;
+			}
 		}
 		// Keep `baseFrame_` recent so the double stays exact.
 		if (frame - baseFrame_ > (int64_t(1) << 24)) {
@@ -66,9 +87,11 @@ public:
 	double baseUs() const { return baseUs_; }
 	int64_t baseFrame() const { return baseFrame_; }
 	double usPerSample() const { return usPerSample_; }
+	double rate() const { return rate_; }  // learned sample-clock rate error (1e-6 = 1 ppm)
 
 private:
-	double sr_ = 0, baseUs_ = 0, usPerSample_ = 0;
+	double sr_ = 0, baseUs_ = 0, usPerSample_ = 0, rate_ = 0;
+	double winStartUs_ = 0, winMin_ = 1e300;
 	int64_t baseFrame_ = 0, lastCallUs_ = 0;
 };
 
@@ -140,7 +163,7 @@ private:
 // keeps clock edges from jumping (2 ms/s is a 0.2 % tempo nudge at most).
 class AutoOffset {
 public:
-	static constexpr double kDeadbandMs = 0.3;
+	static constexpr double kDeadbandMs = 0.05;  // was 0.3: left ~0.1-0.3 ms uncorrected in Live (2026-12-18)
 	static constexpr double kSlewMsPerSec = 2.0;
 	static constexpr double kGainPerSec = 0.6;  // ms/s per ms of lateness, below the slew limit
 	static constexpr double kMaxMs = 100.0;
