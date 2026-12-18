@@ -21,13 +21,37 @@ ap.add_argument("--ref-channel", type=int, default=0)
 a = ap.parse_args()
 
 
+def read_samples(path, channel):
+    """One channel of a PCM or 32-bit float WAV (Rack's capture files are float)."""
+    data = open(path, "rb").read()
+    fmt, pos = None, 12
+    while pos + 8 <= len(data):
+        cid, size = data[pos:pos + 4], int.from_bytes(data[pos + 4:pos + 8], "little")
+        body = data[pos + 8:pos + 8 + size]
+        if cid == b"fmt ":
+            tag, ch, sr = int.from_bytes(body[0:2], "little"), int.from_bytes(body[2:4], "little"), int.from_bytes(body[4:8], "little")
+            bits = int.from_bytes(body[14:16], "little")
+            if tag == 0xFFFE:  # WAVE_FORMAT_EXTENSIBLE: the sub-format's first two bytes
+                tag = int.from_bytes(body[24:26], "little")
+            fmt = (tag, ch, sr, bits // 8)
+        elif cid == b"data" and fmt:
+            tag, ch, sr, sw = fmt
+            n = len(body) // (ch * sw)
+            if tag == 3:
+                import struct
+                x = list(struct.unpack_from(f"<{n * ch}f", body))[channel::ch]
+            else:
+                scale = float(1 << (8 * sw - 1))
+                x = [int.from_bytes(body[(k * ch + channel) * sw:(k * ch + channel + 1) * sw], "little", signed=True) / scale
+                     for k in range(n)]
+            return sr, x
+        pos += 8 + size + (size & 1)
+    raise SystemExit("no fmt/data chunk in " + path)
+
+
 def read_edges(path, channel):
-    with wave.open(path) as w:
-        n, ch, sw, sr = w.getnframes(), w.getnchannels(), w.getsampwidth(), w.getframerate()
-        raw = w.readframes(n)
-    scale = float(1 << (8 * sw - 1))
-    x = [int.from_bytes(raw[(k * ch + channel) * sw:(k * ch + channel + 1) * sw], "little", signed=True) / scale
-         for k in range(n)]
+    sr, x = read_samples(path, channel)
+    n = len(x)
     th = max(x) / 2
     return sr, [k - 1 + (th - x[k - 1]) / (x[k] - x[k - 1]) for k in range(1, n) if x[k] > th >= x[k - 1]]
 
