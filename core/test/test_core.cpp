@@ -8,7 +8,10 @@
 // survives the bridge (THD+N in 100 ms windows, pitch error and wobble).
 
 #include <rb/receiver.hpp>
+#include <rb/sync.hpp>
 
+#include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -257,6 +260,317 @@ bool runChannelOffset() {
 	return ok;
 }
 
+// --- sync compensation ------------------------------------------------------------
+//
+// Rack (per-sample SEND + the LINK mapping: HostLine, BeatMap, AutoOffset) and the
+// DAW (block Receive + LatenessMeter) on virtual clocks, with a shared Link timeline
+// given by plain formulas (no Link networking). The DAW's ppq at a block is the
+// timeline's beat at the block's time plus the host output delay D: the assumption
+// the measurement rests on (docs/DESIGN.md).
+//
+// Truth is measured independently of the stamps and of the receiver's internals:
+// SEND carries a 0.5 Hz sine/cosine pair, so the source frame heard at each DAW block
+// is decoded from the audio itself, and the beat Rack played at that frame is looked
+// up in a per-frame record of LINK's beat. truth = wrap(ppq - thatBeat) in ms.
+
+// Piecewise-constant tempo. A peer only knows a tempo change once it has happened,
+// so a time evaluated ahead of "now" uses the timeline known now (as with Link).
+struct Timeline {
+	struct Seg {
+		double at, beat, tempo;  // from time `at` (s): beat(t) = beat + (t - at) * tempo / 60
+	};
+	std::vector<Seg> segs;
+	const Seg& known(double now) const {
+		size_t i = 0;
+		while (i + 1 < segs.size() && segs[i + 1].at <= now) ++i;
+		return segs[i];
+	}
+	double beat(double t, double now) const {
+		const Seg& s = known(now);
+		return s.beat + (t - s.at) * s.tempo / 60.0;
+	}
+	double tempo(double now) const { return known(now).tempo; }
+	void changeTempo(double at, double bpm) { segs.push_back({at, beat(at, at), bpm}); }
+};
+
+struct SyncScenario {
+	const char* name;
+	double truthMs;  // total lateness before compensation (sets the host output delay)
+	int rackBlock, liveBlock;
+	double rackJitterMs, liveJitterMs, rackPpm, marginMs, seconds;
+	double tempoAt, tempoTo;  // DAW tempo change at (s), or < 0
+	double stopAt, startAt;  // DAW transport stop / start (s), or < 0
+};
+
+struct SyncResult {
+	bool ok = true;
+	double hostDelayMs = 0, truthStart = 0, measuredStart = 0, errStart = 0;  // before AUTO is on
+	double errEnd = 0, truthEnd = 0, convSec = -1, overshootMs = 0, maxSlew = 0, offsetEnd = 0;
+	double worstAfterEvents = 0;  // |truth| once settled after the tempo change / restart
+	double transientMs = 0;  // |truth| in the 100 ms after a tempo change
+	double autoMoveAfterEvents = 0;  // how far the auto term moved after the first event
+};
+
+constexpr double kAutoFrom = 6.0;  // AUTO switched on here; before that the offset is 0
+
+SyncResult runSync(const SyncScenario& sc, int index, double hostDelayMs, bool autoOn, double seconds) {
+	SyncResult r;
+	r.hostDelayMs = hostDelayMs;
+	const std::string name = "test." + std::to_string(getpid()) + ".sync" + std::to_string(index) + (autoOn ? "" : "c");
+	rb::Sender tx;
+	rb::Receiver rx;
+	rb::LatenessMeter meter;
+	const double sr = 48000, q = 4, D = hostDelayMs * 1e-3;
+	const double pTrue = sr * (1 + sc.rackPpm * 1e-6), cTrue = sr;
+	const int64_t t0 = 1'000'000'000;
+	auto ns = [&](double t) { return t0 + int64_t(std::llround(t * 1e9)); };
+	auto absUs = [&](double t) { return (t + t0 * 1e-9) * 1e6; };
+	std::mt19937 rng(777 + index);
+	std::uniform_real_distribution<double> uni(-1.0, 1.0);
+
+	Timeline tl;
+	tl.segs.push_back({0.0, 1000.0, 145.0});
+	if (sc.tempoAt >= 0) tl.changeTempo(sc.tempoAt, sc.tempoTo);
+	auto linkBeat = [&](double us, double now) { return tl.beat(us * 1e-6 - t0 * 1e-9, now); };
+
+	if (tx.open(name, 2, sr, ns(0)) != rb::Sender::Status::Ok || !rx.open(name)) {
+		std::printf("  could not open stream %s\n", name.c_str());
+		r.ok = false;
+		return r;
+	}
+	rx.setMarginMs(sc.marginMs);
+	rx.setAutoMargin(false);
+
+	rb::HostLine line;
+	rb::BeatMap map;
+	rb::AutoOffset autoOff;
+	map.valid = true;
+	map.quantum = q;
+	std::vector<double> beatHist(size_t(seconds * pTrue) + 8192, 0.0);
+	int64_t rackFrame = 123456, lastCapture = INT64_MIN / 2;
+	uint64_t sframe = 0;
+	double lastWorker = -1, latMs = 0;
+	bool latValid = false;
+	int64_t pk = 0, ck = 0;
+	std::vector<float> l(size_t(sc.liveBlock)), rr(size_t(sc.liveBlock));
+
+	struct Pt {
+		double t, truth, published, offset;
+		bool truthOk, pubOk;
+	};
+	std::vector<Pt> live;
+	std::vector<std::pair<double, double>> offs;  // (t, auto term) per Rack block
+
+	for (;;) {
+		const double tp = double(pk) * sc.rackBlock / pTrue, tc = double(ck) * sc.liveBlock / cTrue;
+		if (std::min(tp, tc) > seconds) break;
+		if (tp <= tc) {
+			// Rack: one host block of per-sample process() calls: LINK, then SEND.
+			const int64_t now = ns(tp + uni(rng) * sc.rackJitterMs * 1e-3);
+			if (tp - lastWorker >= 0.01) {  // the plug-in worker polls at 100 Hz
+				lastWorker = tp;
+				latValid = tx.lateness(latMs, now);
+			}
+			const bool integrate = autoOn && tp >= kAutoFrom;
+			for (int i = 0; i < sc.rackBlock; ++i, ++sframe) {
+				const int64_t frame = rackFrame++;
+				const int64_t callNs = now + i * 200;
+				const bool newBlock = line.update(frame, callNs / 1000, sr);
+				map.setLine(line);
+				const double a = autoOff.update(integrate && latValid, latMs, 1.0 / sr);
+				map.autoMs = a;
+				map.offsetUs = a * 1000.0;
+				if (newBlock || frame - lastCapture >= 256) {  // LINK captures the session
+					map.refUs = std::floor(map.evalUs(frame));
+					map.refBeat = linkBeat(map.refUs, tp);
+					map.tempo = tl.tempo(tp);
+					lastCapture = frame;
+				}
+				const double beat = map.beatAt(frame);
+				beatHist[sframe] = beat;
+				if (sframe % 32 == 0) {
+					rb::BeatStamp st;
+					st.frame = tx.nextFrame();
+					st.beat = beat;
+					st.tempo = map.tempo;
+					st.quantum = q;
+					st.valid = true;
+					tx.publishStamp(st);
+				}
+				const double ph = 2 * rb::kPi * 0.5 * double(sframe) / sr;
+				const float fr[2] = {float(0.5 * std::sin(ph)), float(0.5 * std::cos(ph))};
+				tx.writeFrame(fr, callNs);
+			}
+			offs.push_back({double(sframe) / sr, autoOff.value()});  // Rack's own sample clock
+			++pk;
+		} else {
+			// DAW: one block of Receive, then the measurement.
+			const int64_t now = ns(tc + uni(rng) * sc.liveJitterMs * 1e-3);
+			float* out[2] = {l.data(), rr.data()};
+			rx.process(out, 2, uint32_t(sc.liveBlock), sr, now);
+			const bool playing = !(sc.stopAt >= 0 && tc >= sc.stopAt && tc < sc.startAt);
+			// The DAW's song position: Link phase-aligned, but a whole number of bars
+			// away from Link's beat count, and a different number after a restart.
+			const double shift = (sc.startAt >= 0 && tc >= sc.startAt) ? -1008.0 : -996.0;
+			const double ppq = linkBeat(absUs(tc + D), tc) + shift;
+			const double tempo = tl.tempo(tc);
+			meter.process(rx, playing, ppq, tempo, now);
+
+			Pt pt{tc, 0, 0, autoOff.value(), false, false};
+			if (playing && std::hypot(l[0], rr[0]) > 0.05f) {
+				const double P = 2 * sr;  // frames per period of the 0.5 Hz pair
+				double ph = std::atan2(double(l[0]), double(rr[0]));
+				if (ph < 0) ph += 2 * rb::kPi;
+				const double nmod = ph / (2 * rb::kPi) * P;
+				const double w = double(tx.nextFrame());
+				const double pos = w - std::fmod(w - nmod + 64 * P, P);
+				const int64_t i0 = int64_t(std::floor(pos));
+				if (i0 >= 0 && size_t(i0 + 1) < sframe) {
+					const double fb = beatHist[size_t(i0)] + (pos - double(i0)) * (beatHist[size_t(i0 + 1)] - beatHist[size_t(i0)]);
+					pt.truth = rb::wrapBeats(ppq - fb, q) * 60000.0 / tempo;
+					pt.truthOk = true;
+				}
+			}
+			pt.pubOk = meter.latest(pt.published, now);
+			live.push_back(pt);
+			++ck;
+		}
+	}
+
+	// Mean truth over [a, b) and the published value at b.
+	auto meanTruth = [&](double a, double b) {
+		double s = 0;
+		int n = 0;
+		for (const Pt& p : live)
+			if (p.truthOk && p.t >= a && p.t < b) s += p.truth, ++n;
+		return n ? s / n : NAN;
+	};
+	auto publishedAt = [&](double b) {
+		double v = NAN;
+		for (const Pt& p : live)
+			if (p.t < b && p.pubOk) v = p.published;
+		return v;
+	};
+	const double preEnd = autoOn ? kAutoFrom : seconds;
+	r.truthStart = meanTruth(preEnd - 1.0, preEnd);
+	r.measuredStart = publishedAt(preEnd);
+	r.errStart = r.measuredStart - r.truthStart;
+	if (!autoOn) return r;
+
+	r.truthEnd = meanTruth(seconds - 1.0, seconds);
+	r.errEnd = publishedAt(seconds) - r.truthEnd;
+	r.offsetEnd = offs.back().second;
+	// Convergence: the last time |truth| >= 0.5 ms before the first disturbance.
+	double firstEvent = seconds;
+	if (sc.tempoAt >= 0) firstEvent = std::min(firstEvent, sc.tempoAt);
+	if (sc.stopAt >= 0) firstEvent = std::min(firstEvent, sc.stopAt);
+	double lastOut = kAutoFrom;
+	for (const Pt& p : live) {
+		if (p.t < kAutoFrom || p.t >= firstEvent || !p.truthOk) continue;
+		if (std::fabs(p.truth) >= 0.5) lastOut = p.t;
+		r.overshootMs = std::max(r.overshootMs, -p.truth);  // Rack starts late: overshoot is early
+	}
+	r.convSec = lastOut - kAutoFrom;
+	// After the disturbances: once the meter's window has refilled (2 s), |truth| must
+	// stay small, and no overshoot anywhere. Excluded from the overshoot: the first
+	// 100 ms after a tempo change, when Rack is heard playing what it computed before
+	// the change was known (physics, not the loop: latency x tempo ratio; reported).
+	for (const Pt& p : live) {
+		if (!p.truthOk || p.t < kAutoFrom) continue;
+		const bool transient = sc.tempoAt >= 0 && p.t >= sc.tempoAt && p.t < sc.tempoAt + 0.1;
+		if (transient) {
+			r.transientMs = std::max(r.transientMs, std::fabs(p.truth));
+			continue;
+		}
+		r.overshootMs = std::max(r.overshootMs, -p.truth);
+		const bool settledAfter = (sc.tempoAt >= 0 && p.t >= sc.tempoAt + 2.0 && (sc.stopAt < 0 || p.t < sc.stopAt)) ||
+		                          (sc.startAt >= 0 && p.t >= sc.startAt + 2.0);
+		if (settledAfter) r.worstAfterEvents = std::max(r.worstAfterEvents, std::fabs(p.truth));
+	}
+	if (sc.tempoAt >= 0 || sc.stopAt >= 0) {
+		const double ev = sc.tempoAt >= 0 ? sc.tempoAt : sc.stopAt;
+		double at = NAN;
+		for (const auto& o : offs) {
+			if (o.first < ev) continue;
+			if (std::isnan(at)) at = o.second;
+			r.autoMoveAfterEvents = std::max(r.autoMoveAfterEvents, std::fabs(o.second - at));
+		}
+	}
+	for (size_t i = 1; i < offs.size(); ++i) {
+		const double dt = offs[i].first - offs[i - 1].first;
+		if (dt > 0) r.maxSlew = std::max(r.maxSlew, std::fabs(offs[i].second - offs[i - 1].second) / dt);
+	}
+
+	r.ok = std::fabs(r.errStart) <= 0.3 && std::fabs(r.errEnd) <= 0.3 && r.convSec >= 0 && r.convSec <= 20.0 &&
+	       r.overshootMs <= 1.0 && r.maxSlew <= rb::AutoOffset::kSlewMsPerSec * (1 + 1e-6) &&
+	       std::fabs(r.truthEnd) < 0.5 && r.worstAfterEvents < 1.0 && r.autoMoveAfterEvents < 1.0;
+	return r;
+}
+
+// Unit checks of the header fields: an old producer (no feature bit) gives no stamp;
+// stamps round-trip; invalid stamps stop the measurement; lateness ages out.
+bool runSyncFields() {
+	bool ok = true;
+	const std::string name = "test." + std::to_string(getpid()) + ".fields";
+	rb::Stream raw;
+	if (!raw.open(name)) return false;
+	rb::StreamHeader* h = raw.header();
+	rb::BeatStamp st;
+	ok &= !rb::readBeatStamp(h, st);  // like a version-1 producer: features 0
+	rb::Sender tx;
+	ok &= tx.open(name, 2, 48000, 1'000'000'000) == rb::Sender::Status::Ok;
+	ok &= rb::readBeatStamp(h, st) && !st.valid;  // a fresh producer clears the stamp
+	rb::BeatStamp w;
+	w.frame = 123456789012ull, w.beat = 4321.125, w.tempo = 97.5, w.quantum = 3, w.valid = true;
+	tx.publishStamp(w);
+	ok &= rb::readBeatStamp(h, st) && st.valid && st.frame == w.frame && st.beat == w.beat && st.tempo == w.tempo &&
+	      st.quantum == w.quantum;
+	h->stampSeq.fetch_add(1);  // a writer died mid-write: readers give up, the next write recovers
+	ok &= !rb::readBeatStamp(h, st);
+	tx.publishStamp(w);
+	ok &= rb::readBeatStamp(h, st) && st.valid;
+	double ms = 0;
+	ok &= !tx.lateness(ms, 1'000'000'000);
+	rb::writeLateness(h, 12.375, 5'000'000'000);
+	ok &= tx.lateness(ms, 6'000'000'000) && ms == 12.375;  // 1 s old
+	ok &= !tx.lateness(ms, 7'500'000'000);  // 2.5 s old
+	ok &= (h->features.load() & (rb::kFeatureBeatStamp | rb::kFeatureLateness)) == 3u;
+	ok &= std::fabs(rb::wrapBeats(5.9, 4) - 1.9) < 1e-12 && std::fabs(rb::wrapBeats(-2.1, 4) - 1.9) < 1e-12 &&
+	      std::fabs(rb::wrapBeats(2.0, 4) + 2.0) < 1e-12;
+	tx.close();
+	ok &= rb::readBeatStamp(h, st) && !st.valid;  // closing producer withdraws its stamp
+	std::printf("%-4s %-31s stamp seqlock, feature bits, lateness age, wrap\n", ok ? "ok" : "FAIL", "sync header fields");
+	return ok;
+}
+
+// No LINK (stamps invalid): the receiver must not publish anything.
+bool runSyncNoLink() {
+	const std::string name = "test." + std::to_string(getpid()) + ".nolink";
+	rb::Sender tx;
+	rb::Receiver rx;
+	rb::LatenessMeter meter;
+	const int64_t t0 = 1'000'000'000;
+	if (tx.open(name, 2, 48000, t0) != rb::Sender::Status::Ok || !rx.open(name)) return false;
+	std::vector<float> in(256, 0.25f), a(128), b(128);
+	const float* ip[2] = {in.data(), in.data()};
+	float* op[2] = {a.data(), b.data()};
+	for (int k = 0; k < 2 * 48000 / 128; ++k) {
+		const int64_t now = t0 + int64_t(k * 128 / 48000.0 * 1e9);
+		if (k % 2 == 0) {
+			rb::BeatStamp st;  // valid = false
+			st.frame = tx.nextFrame();
+			tx.publishStamp(st);
+			tx.write(ip, 2, 256, now);
+		}
+		rx.process(op, 2, 128, 48000, now + 100'000);
+		meter.process(rx, true, double(k), 120.0, now + 100'000);
+	}
+	double ms;
+	const bool ok = !tx.lateness(ms, t0 + 2'000'000'000) && !meter.latest(ms, t0 + 2'000'000'000);
+	std::printf("%-4s %-31s no stamp -> nothing published\n", ok ? "ok" : "FAIL", "sync without LINK");
+	return ok;
+}
+
 }  // namespace
 
 int main() {
@@ -282,6 +596,39 @@ int main() {
 	}
 	++i;
 	if (!runChannelOffset()) ++failed;
+
+	// Sync compensation. Rack's blocks are per-sample SEND bursts; the DAW's blocks are
+	// whole. The host output delay is calibrated so the total lateness before
+	// compensation is `truthMs` (a short run with AUTO off measures the bridge's part).
+	const SyncScenario syncs[] = {
+	    // name                          truth rackB liveB rJit  lJit  ppm   margin secs tempoAt to    stop  start
+	    {"sync 5 ms, 64/64",              5.0,  64,   64,   0.05, 0.05, 50,   0.5,   30,  -1,     0,    -1,   -1},
+	    {"sync 12 ms, 256/128",           12.0, 256,  128,  0.05, 0.05, 200,  1.5,   30,  -1,     0,    -1,   -1},
+	    {"sync 30 ms, 64 vs 512, jitter", 30.0, 64,   512,  0.05, 0.3,  0,    1.5,   30,  -1,     0,    -1,   -1},
+	    {"sync 12 ms, tempo + stop/start", 12.0, 256, 128,  0.05, 0.05, 200,  1.5,   48,  28,     97.5, 34,   37},
+	};
+	int si = 100;
+	for (const SyncScenario& sc : syncs) {
+		const SyncResult cal = runSync(sc, si, 0.0, false, 4.0);
+		const double base = cal.truthStart;
+		const double delay = std::max(0.0, sc.truthMs - base);
+		const SyncResult r = runSync(sc, si++, delay, true, sc.seconds);
+		++i;
+		std::printf("%-4s %-31s D %5.2f ms: truth %6.2f measured %6.2f (err %+6.3f)  converged %5.2f s  overshoot %4.2f ms  "
+		            "slew max %4.2f ms/s  end: auto %6.2f ms, truth %+5.2f (err %+6.3f)",
+		            r.ok ? "ok" : "FAIL", sc.name, delay, r.truthStart, r.measuredStart, r.errStart, r.convSec,
+		            r.overshootMs, r.maxSlew, r.offsetEnd, r.truthEnd, r.errEnd);
+		if (sc.tempoAt >= 0 || sc.stopAt >= 0)
+			std::printf("\n     after tempo change/restart: |truth| <= %4.2f ms once settled, auto moved %4.2f ms, "
+			            "tempo-change transient %4.2f ms (first 100 ms)",
+			            r.worstAfterEvents, r.autoMoveAfterEvents, r.transientMs);
+		std::printf("\n");
+		if (!r.ok) ++failed;
+	}
+	++i;
+	if (!runSyncFields()) ++failed;
+	++i;
+	if (!runSyncNoLink()) ++failed;
 	std::printf("%d/%d scenarios passed\n", i - failed, i);
 	return failed ? 1 : 0;
 }

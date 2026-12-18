@@ -178,6 +178,7 @@ public:
 	// range are dropped; missing ones are silent.
 	void processChannels(float* const* out, uint32_t firstChannel, uint32_t outChannels, uint32_t frames,
 	                     double consumerRate, int64_t now = nowNs()) {
+		blockValid_ = false;
 		if (frames == 0) return;
 		StreamHeader* h = stream_.header();
 		if (!h) {
@@ -272,6 +273,11 @@ public:
 			return;
 		}
 
+		// The first output frame of this call plays source position readPos_ (the
+		// kernel is centred on it), so this is what the sync measurement needs.
+		blockPos_ = readPos_;
+		blockValid_ = true;
+
 		float h32[Kernel::kTaps];
 		const float* data = stream_.data();
 		for (uint32_t k = 0; k < frames; ++k) {
@@ -328,6 +334,23 @@ public:
 
 	static constexpr float kFadeStep = 1.f / 240.f;  // 5 ms fade-in at 48 kHz
 
+	// --- sync (audio thread, same thread as process) ---
+	// Source frame (fractional, stream frame index) that the first output frame of the
+	// last process call played, and the producer's rate. False if it played silence.
+	bool blockSource(double& pos, double& producerRate) const {
+		if (!blockValid_) return false;
+		pos = blockPos_;
+		producerRate = prodRate_;
+		return true;
+	}
+	bool beatStamp(BeatStamp& s) const {
+		const StreamHeader* h = stream_.header();
+		return h && readBeatStamp(h, s);
+	}
+	void publishLateness(double ms, int64_t now = nowNs()) {
+		if (StreamHeader* h = stream_.header()) writeLateness(h, ms, now);
+	}
+
 private:
 	void stopPlaying() {
 		playing_ = false;
@@ -372,7 +395,8 @@ private:
 	// audio-thread state
 	uint32_t session_ = 0, channels_ = 0;
 	double prodRate_ = 0, consRate_ = 0, ratio_ = 1, readPos_ = 0, fillAvg_ = 0;
-	bool playing_ = false;
+	bool playing_ = false, blockValid_ = false;
+	double blockPos_ = 0;
 	float gain_ = 0;
 	int64_t lastCallNs_ = 0, lastUpdateNs_ = 0, marginNs_ = 0;
 	uint32_t burstAcc_ = 0, cBurst_ = 0;

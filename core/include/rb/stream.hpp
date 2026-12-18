@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -27,13 +29,29 @@ inline int64_t nowNs() {
 	    .count();
 }
 
+// Feature bits in StreamHeader::features. The sync fields live in what version 1
+// left as padding: a creator zero-fills the mapping and older builds never touch
+// the padding, so an older reader cannot misread them and an older writer leaves
+// them zero (no stamp, no lateness). See docs/DESIGN.md, "Sync compensation".
+constexpr uint32_t kFeatureBeatStamp = 1u << 0;  // a producer that understands beat stamps opened the stream
+constexpr uint32_t kFeatureLateness = 1u << 1;  // a consumer has published a lateness measurement
+
 // Shared layout. Producer and consumer fields sit on separate cache lines.
 struct StreamHeader {
 	std::atomic<uint32_t> magic;  // set last by the creator
 	uint32_t version;
 	uint32_t capacity;
 	uint32_t maxChannels;
-	char pad0[64 - 16];
+
+	// sync (producer -> consumers): the musical position of one frame, under a seqlock
+	std::atomic<uint32_t> features;  // kFeature* bits (fetch_or)
+	std::atomic<uint32_t> stampSeq;  // odd while the producer writes the stamp
+	std::atomic<uint64_t> stampFrame;  // stream frame index (same count as writePos)
+	std::atomic<double> stampBeat;  // Link beat that frame plays at
+	std::atomic<double> stampTempo;  // BPM
+	std::atomic<double> stampQuantum;  // beats per bar
+	std::atomic<uint32_t> stampValid;  // 0: no Link timing on the producer side
+	char pad0[4];
 
 	// producer
 	std::atomic<uint64_t> writePos;  // frames written, monotonic over the stream's life
@@ -47,13 +65,94 @@ struct StreamHeader {
 
 	// consumers
 	std::atomic<int64_t> consumerNs;  // heartbeat of any consumer
-	char pad2[64 - 8];
+	// sync (consumers -> producer): measured lateness, one word so several consumers
+	// can write it without a lock (last writer wins). High 32 bits: the consumer's
+	// clock in ms (truncated; 0 = never), low 32 bits: the lateness in ms as a float.
+	std::atomic<uint64_t> lateness;
+	char pad2[64 - 16];
 };
 static_assert(sizeof(StreamHeader) == 192, "layout");
+static_assert(offsetof(StreamHeader, features) == 16 && offsetof(StreamHeader, stampValid) == 56, "sync layout");
+static_assert(offsetof(StreamHeader, writePos) == 64 && offsetof(StreamHeader, burstFrames) == 104, "v1 layout");
+static_assert(offsetof(StreamHeader, consumerNs) == 128 && offsetof(StreamHeader, lateness) == 136, "v1 layout");
 static_assert(std::atomic<uint64_t>::is_always_lock_free, "lock-free 64-bit atomics required");
 static_assert(std::atomic<double>::is_always_lock_free, "lock-free double atomics required");
 
 constexpr size_t kStreamBytes = sizeof(StreamHeader) + size_t(kCapacity) * kMaxChannels * sizeof(float);
+
+// --- sync fields ------------------------------------------------------------------
+
+// The musical position of one stream frame: frame `frame` is played at Link beat
+// `beat`; neighbouring frames are `tempo / 60 / sampleRate` beats apart.
+struct BeatStamp {
+	uint64_t frame = 0;
+	double beat = 0, tempo = 0, quantum = 0;
+	bool valid = false;
+};
+
+// One producer writes; a seqlock keeps readers from seeing a torn stamp. A writer
+// that died mid-write leaves the counter odd; the next write recovers from that.
+inline void writeBeatStamp(StreamHeader* h, const BeatStamp& s) {
+	const uint32_t q = (h->stampSeq.load(std::memory_order_relaxed) + 1) | 1u;  // odd
+	h->stampSeq.store(q, std::memory_order_relaxed);
+	std::atomic_thread_fence(std::memory_order_release);
+	h->stampFrame.store(s.frame, std::memory_order_relaxed);
+	h->stampBeat.store(s.beat, std::memory_order_relaxed);
+	h->stampTempo.store(s.tempo, std::memory_order_relaxed);
+	h->stampQuantum.store(s.quantum, std::memory_order_relaxed);
+	h->stampValid.store(s.valid ? 1u : 0u, std::memory_order_relaxed);
+	h->stampSeq.store(q + 1, std::memory_order_release);
+}
+
+// False if no stamp-capable producer ever opened the stream, or every try was torn.
+inline bool readBeatStamp(const StreamHeader* h, BeatStamp& out) {
+	if (!(h->features.load(std::memory_order_relaxed) & kFeatureBeatStamp)) return false;
+	for (int i = 0; i < 8; ++i) {
+		const uint32_t a = h->stampSeq.load(std::memory_order_acquire);
+		if (a & 1u) continue;
+		BeatStamp s;
+		s.frame = h->stampFrame.load(std::memory_order_relaxed);
+		s.beat = h->stampBeat.load(std::memory_order_relaxed);
+		s.tempo = h->stampTempo.load(std::memory_order_relaxed);
+		s.quantum = h->stampQuantum.load(std::memory_order_relaxed);
+		s.valid = h->stampValid.load(std::memory_order_relaxed) != 0;
+		std::atomic_thread_fence(std::memory_order_acquire);
+		if (h->stampSeq.load(std::memory_order_relaxed) == a) {
+			out = s;
+			return true;
+		}
+	}
+	return false;
+}
+
+inline uint32_t clockMs32(int64_t ns) {
+	const uint32_t ms = uint32_t(uint64_t(ns / 1'000'000));
+	return ms ? ms : 1u;  // 0 means "never"
+}
+
+inline void writeLateness(StreamHeader* h, double ms, int64_t now) {
+	const float f = float(ms);
+	uint32_t bits;
+	std::memcpy(&bits, &f, sizeof bits);
+	h->lateness.store((uint64_t(clockMs32(now)) << 32) | bits, std::memory_order_relaxed);
+	if (!(h->features.load(std::memory_order_relaxed) & kFeatureLateness))
+		h->features.fetch_or(kFeatureLateness, std::memory_order_relaxed);
+}
+
+// The last published lateness and its age (ms resolution). False if none was ever published.
+inline bool readLateness(const StreamHeader* h, int64_t now, double& ms, int64_t& ageNs) {
+	const uint64_t w = h->lateness.load(std::memory_order_relaxed);
+	if (!(w >> 32)) return false;
+	const uint32_t bits = uint32_t(w);
+	float f;
+	std::memcpy(&f, &bits, sizeof f);
+	if (!std::isfinite(f)) return false;
+	ms = f;
+	ageNs = int64_t(int32_t(clockMs32(now) - uint32_t(w >> 32))) * 1'000'000;  // wraps every 49 days: fine
+	return true;
+}
+
+constexpr int64_t kLatenessMaxAgeNs = 2'000'000'000;  // older measurements are ignored
 
 // One mapped stream; shared by Sender and Receiver.
 class Stream {
@@ -115,11 +214,15 @@ public:
 			return status_ = Status::NameInUse;
 		}
 		setFormat(channels, sampleRate, now);
+		StreamHeader* h = stream_.header();
+		writeBeatStamp(h, BeatStamp{});  // a previous producer's stamp is not ours
+		h->features.fetch_or(kFeatureBeatStamp, std::memory_order_relaxed);
 		return status_ = Status::Ok;
 	}
 
 	void close() {
 		if (stream_.isOpen() && status_ == Status::Ok) {
+			writeBeatStamp(stream_.header(), BeatStamp{});
 			uint64_t mine = token_;
 			stream_.header()->producerToken.compare_exchange_strong(mine, 0);
 		}
@@ -175,6 +278,21 @@ public:
 
 	Status status() const { return status_; }
 	uint32_t channels() const { return channels_; }
+
+	// Stream index of the next frame written (for BeatStamp::frame).
+	uint64_t nextFrame() const {
+		return stream_.isOpen() ? stream_.header()->writePos.load(std::memory_order_relaxed) : 0;
+	}
+	// Real-time safe. An invalid stamp says "no Link timing here".
+	void publishStamp(const BeatStamp& s) {
+		if (status_ == Status::Ok) writeBeatStamp(stream_.header(), s);
+	}
+	// Lateness a consumer measured, if one younger than `maxAgeNs` is there.
+	bool lateness(double& ms, int64_t now = nowNs(), int64_t maxAgeNs = kLatenessMaxAgeNs) const {
+		if (!stream_.isOpen()) return false;
+		int64_t age = 0;
+		return readLateness(stream_.header(), now, ms, age) && age >= -1'000'000 && age < maxAgeNs;
+	}
 	bool consumerConnected(int64_t now = nowNs()) const {
 		if (!stream_.isOpen()) return false;
 		int64_t c = stream_.header()->consumerNs.load(std::memory_order_relaxed);
