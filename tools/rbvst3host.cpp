@@ -6,7 +6,7 @@
 // wall clock (rbcore timestamps with it). tools/rbprobe.exe is the other process.
 //
 //   rbvst3host <rackbridge.vst3> <rbprobe.exe> [--secs 30] [--block 128] [--rate 48000]
-//              [--only receive|send|loop]
+//              [--only receive|send|loop|sync]
 //
 // receive: rbprobe sends a 997 Hz sine (+ a click on ch 2) on bus05. Checks THD+N,
 //          level, latency, drift and underruns over --secs after a 10 s settle, then
@@ -17,6 +17,10 @@
 //          bus09 and its automatic retry, a setActive cycle, state round trips.
 // loop:    Receive bus07 -> Send bus08 in one host block chain; rbprobe loop 7 8
 //          measures the round trip.
+// sync:    rbprobe send 10 --stamp-bpm 145 stamps a Link-free timeline; this host feeds
+//          Receive a ProcessContext (ppq, tempo, playing) from it with a host output
+//          delay D (12, 30, stopped, 5 ms). Receive's published lateness must match the
+//          truth taken from the click times within 0.3 ms.
 // Exit code 0 when every check passed.
 //
 // Build: cmake --build build/vst3 --target rbvst3host (see vst3/CMakeLists.txt).
@@ -59,7 +63,7 @@ namespace {
 
 // Parameter IDs (mirror vst3/source/rbvst_ids.h; the host only knows the binary).
 namespace rx {
-enum : ParamID { kBus = 0, kPair, kMargin, kAuto, kMix, kLatency = 100, kDrift, kUnderruns, kStatus };
+enum : ParamID { kBus = 0, kPair, kMargin, kAuto, kMix, kLatency = 100, kDrift, kUnderruns, kStatus, kLateness };
 }
 namespace tx {
 enum : ParamID { kBus = 0, kThru, kStatus = 100, kListening };
@@ -96,6 +100,9 @@ public:
 		start_ = rb::nowNs();
 		k_ = 0;
 	}
+	// Scheduled (not actual) start time of the block the last next() waited for: the
+	// host's sample clock, as a DAW derives its song position from it.
+	int64_t lastDue() const { return start_ + int64_t(double(k_ - 1) * period_ * 1e9); }
 	// Waits until the next tick is due.
 	void next() {
 		int64_t due = start_ + int64_t(double(k_++) * period_ * 1e9);
@@ -809,6 +816,120 @@ void testLoop(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	            r.outText(rx::kLatency).c_str(), s.outText(tx::kListening).c_str());
 }
 
+// --- sync: Receive measures how late the producer's beat is heard ----------------------
+//
+// No Link anywhere: rbprobe stamps its frames with a fake timeline (frame n plays
+// beat n / rate * BPM / 60, frame 0 at --epoch), and this host feeds Receive a
+// ProcessContext from the same timeline: ppq at a block = beat(block's scheduled time
+// + D) minus whole bars, where D is a configurable host output delay. The truth comes
+// from the audio: rbprobe's click m (frame m * rate / 2) is scheduled at epoch + m *
+// 0.5 s and is heard at the click's output sample time + D.
+
+
+struct SyncPhase {
+	const char* what;
+	double secs, delayMs;
+	bool playing;
+	double ppqShift;  // whole bars between the timeline's beat and the "song position"
+};
+
+void testSync(const VST3::Hosting::PluginFactory& f, const Opts& o) {
+	std::printf("\n== sync: Receive bus10, rbprobe send 10 --stamp-bpm 145 (no Link) ==\n");
+	const double bpm = 145;
+	const int64_t epoch = rb::nowNs() + 500'000'000;
+	Child probe;
+	char cmd[512];
+	std::snprintf(cmd, sizeof cmd, "%s send 10 --secs 600 --block 256 --stamp-bpm %.1f --epoch %lld", o.probe.c_str(),
+	              bpm, (long long)epoch);
+	check(probe.start(cmd, false), "started: %s", cmd);
+	Plug p;
+	if (!p.create(f, "rackbridge Receive") || !p.prepare(o.rate, o.block)) {
+		check(false, "create + prepare rackbridge Receive");
+		return;
+	}
+	check(p.proc->getLatencySamples() == 0, "reports 0 latency samples to the host");
+	p.activate();
+	p.setParam(rx::kBus, busNorm(10));
+	rb::Stream hdr;  // to read what Receive publishes, as SEND in Rack does
+	check(hdr.open("bus10"), "bus10 header mapped for reading");
+	auto beatAt = [&](int64_t ns) { return double(ns - epoch) * 1e-9 * bpm / 60.0; };
+
+	Pacer pace(o.block / o.rate);
+	const double base = 4 * std::floor(beatAt(rb::nowNs()) / 4);
+	auto none = [](int64_t, const std::vector<float>&, const std::vector<float>&) { return true; };
+	// Settle the receiver (drift loop) with the transport stopped.
+	runPaced(p, pace, kSettle, [&](int64_t, float* l, float* r) {
+		std::fill_n(l, o.block, 0.f), std::fill_n(r, o.block, 0.f);
+		p.ctx.state = ProcessContext::kTempoValid | ProcessContext::kProjectTimeMusicValid;
+		p.ctx.tempo = bpm;
+	}, none);
+	check(p.plain(rx::kLateness) <= -250 && p.outText(rx::kLateness) == "n/a",
+	      "transport stopped: no measurement (Lateness \"%s\")", p.outText(rx::kLateness).c_str());
+
+	const SyncPhase phases[] = {
+	    {"D 12 ms", 8, 12, true, 0},
+	    {"D 30 ms", 6, 30, true, 0},
+	    {"stopped", 3, 30, false, 0},
+	    {"restart, D 5 ms, song position moved 2 bars", 6, 5, true, -8},
+	};
+	for (const SyncPhase& ph : phases) {
+		const double D = ph.delayMs * 1e-3;
+		std::vector<float> recR;
+		int64_t t0 = 0;
+		recR.reserve(size_t((ph.secs + 1) * o.rate));
+		runPaced(
+		    p, pace, ph.secs,
+		    [&](int64_t k, float* l, float* r) {
+			    std::fill_n(l, o.block, 0.f), std::fill_n(r, o.block, 0.f);
+			    const int64_t tk = pace.lastDue();
+			    if (k == 0) t0 = tk;
+			    p.ctx.state = ProcessContext::kTempoValid | ProcessContext::kProjectTimeMusicValid |
+			                  (ph.playing ? ProcessContext::kPlaying : 0);
+			    p.ctx.tempo = bpm;
+			    p.ctx.projectTimeMusic = beatAt(tk + int64_t(D * 1e9)) - base + ph.ppqShift;
+		    },
+		    [&](int64_t, const std::vector<float>&, const std::vector<float>& r) {
+			    recR.insert(recR.end(), r.begin(), r.end());
+			    return true;
+		    });
+		double pub = 0;
+		int64_t age = -1;
+		const bool have = rb::readLateness(hdr.header(), rb::nowNs(), pub, age);
+		if (!ph.playing) {
+			check(have && age > rb::kLatenessMaxAgeNs, "%s %.0f s: header lateness %.2f s old (> 2 s: LINK ignores it)",
+			      ph.what, ph.secs, age * 1e-9);
+			check(p.outText(rx::kLateness) == "n/a", "%s: Lateness parameter \"%s\"", ph.what,
+			      p.outText(rx::kLateness).c_str());
+			continue;
+		}
+		// Truth from the clicks of the last half of the phase.
+		std::vector<double> truth;
+		for (size_t i = size_t(ph.secs / 2 * o.rate); i + 1 < recR.size(); ++i) {
+			if (!(recR[i] > 0.45f && recR[i] >= recR[i - 1] && recR[i] > recR[i + 1])) continue;
+			const double a = recR[i - 1], b = recR[i], c = recR[i + 1];
+			const double frac = 0.5 * (a - c) / (a - 2 * b + c);  // parabolic peak
+			const int64_t heard = t0 + int64_t((double(i) + frac) / o.rate * 1e9) + int64_t(D * 1e9);
+			const int64_t m = (heard - epoch) / 500'000'000;  // the last click scheduled before
+			truth.push_back(double(heard - (epoch + m * 500'000'000)) * 1e-6);
+		}
+		std::sort(truth.begin(), truth.end());
+		const double t = truth.empty() ? NAN : truth[truth.size() / 2];
+		const double spread = truth.empty() ? NAN : truth.back() - truth.front();
+		std::printf("  %s: truth %.3f ms (median of %zu clicks, spread %.3f ms), published %.3f ms (%.0f ms old), "
+		            "parameter %s, Receive latency %s\n",
+		            ph.what, t, truth.size(), spread, pub, age * 1e-6, p.outText(rx::kLateness).c_str(),
+		            p.outText(rx::kLatency).c_str());
+		check(have && age < 200'000'000, "%s: lateness published (%.0f ms old)", ph.what, age * 1e-6);
+		check(truth.size() >= 4 && std::fabs(pub - t) < 0.3, "%s: published %.3f ms vs truth %.3f ms (|err| %.3f < 0.3)",
+		      ph.what, pub, t, std::fabs(pub - t));
+		check(std::fabs(p.plain(rx::kLateness) - pub) < 0.05, "%s: Lateness parameter %.3f ms matches the header",
+		      ph.what, p.plain(rx::kLateness));
+	}
+	check(p.proc->getLatencySamples() == 0, "still reports 0 latency samples");
+	p.deactivate();
+	probe.kill();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -825,7 +946,7 @@ int main(int argc, char** argv) {
 	}
 	if (pos.size() < 2) {
 		std::fprintf(stderr, "usage: rbvst3host <rackbridge.vst3> <rbprobe.exe> [--secs 30] [--block 128] "
-		                     "[--rate 48000] [--only receive|send|loop]\n");
+		                     "[--rate 48000] [--only receive|send|loop|sync]\n");
 		return 1;
 	}
 	o.plugin = pos[0];
@@ -851,6 +972,7 @@ int main(int argc, char** argv) {
 	if (o.only.empty() || o.only == "receive") testReceive(factory, o);
 	if (o.only.empty() || o.only == "send") testSend(factory, o);
 	if (o.only.empty() || o.only == "loop") testLoop(factory, o);
+	if (o.only.empty() || o.only == "sync") testSync(factory, o);
 
 	std::printf("\n%d/%d checks passed\n", g_checks - g_failed, g_checks);
 	return g_failed ? 1 : 0;

@@ -8,6 +8,9 @@
 //
 // opts: --secs N (30)  --block B (128)  --rate R (48000)  --freq F (997)
 //       --channels C (2)  --margin MS (1.5)  --fixed (no auto margin)  --json
+//       send only: --stamp-bpm BPM (publish beat stamps of a fake, Link-free timeline:
+//       frame n plays beat n / rate * BPM / 60)  --epoch NS (rb::nowNs time of frame 0)
+// stat also prints the sync fields: feature bits, the beat stamp, the measured lateness.
 // <bus> is 1..16 (-> bus01..bus16) or a raw stream name.
 //
 // Build (MSYS2 MINGW64):
@@ -37,6 +40,8 @@ struct Opts {
 	double secs = 30, rate = 48000, freq = 997, margin = 1.5;
 	int block = 128, channels = 2;
 	bool fixed = false, json = false;
+	double stampBpm = 0;  // send: stamp beats of a fake timeline (no Link): beat = (t - epoch) * bpm / 60
+	int64_t epoch = 0;  // send: start of the schedule and of that timeline (rb::nowNs clock); 0 = now
 };
 
 std::string busName(const std::string& s) {
@@ -85,6 +90,7 @@ public:
 		}
 	}
 	int64_t start() const { return start_; }
+	void setStart(int64_t ns) { start_ = ns; }
 
 private:
 	double period_;
@@ -173,6 +179,7 @@ int runSend(const std::string& bus, const Opts& o, std::atomic<uint64_t>* clickA
 		return 2;
 	}
 	Pacer pace(o.block / o.rate);
+	if (o.epoch) pace.setStart(o.epoch);  // frame n is due at epoch + n / rate
 	std::vector<std::vector<float>> buf(size_t(o.channels), std::vector<float>(size_t(o.block)));
 	std::vector<const float*> in(size_t(o.channels));
 	uint64_t n = 0;
@@ -180,6 +187,17 @@ int runSend(const std::string& bus, const Opts& o, std::atomic<uint64_t>* clickA
 	int64_t blocks = int64_t(o.secs * o.rate / o.block);
 	for (int64_t k = 0; k < blocks && !g_stop; ++k) {
 		pace.waitFor(k);
+		if (o.stampBpm > 0) {
+			// The producer side of the sync measurement, Link-free: frame n "plays" at
+			// its scheduled time epoch + n / rate, on a timeline with beat 0 at epoch.
+			rb::BeatStamp st;
+			st.frame = tx.nextFrame();
+			st.beat = double(n) / o.rate * o.stampBpm / 60.0;
+			st.tempo = o.stampBpm;
+			st.quantum = 4;
+			st.valid = true;
+			tx.publishStamp(st);
+		}
 		for (int i = 0; i < o.block; ++i, ++n) {
 			buf[0][size_t(i)] = float(0.5 * std::sin(2 * rb::kPi * o.freq * double(n) / o.rate));
 			if (o.channels > 1) buf[1][size_t(i)] = (n % clickEvery == 0) ? 0.9f : 0.f;
@@ -295,6 +313,27 @@ int runStat(const std::string& bus) {
 	            (unsigned long long)h->producerToken.load(), p ? (now - p) / 1e6 : -1.0, h->channels.load(),
 	            h->sampleRate.load(), h->burstFrames.load(), (unsigned long long)h->writePos.load(), h->session.load(),
 	            c && now - c < rb::kStaleNs ? "LIVE" : "none");
+	const uint32_t feat = h->features.load();
+	std::printf("  sync features 0x%x (%s%s)\n", feat, feat & rb::kFeatureBeatStamp ? "beat stamps" : "no stamps",
+	            feat & rb::kFeatureLateness ? ", lateness" : "");
+	rb::BeatStamp st;
+	if (rb::readBeatStamp(h, st)) {
+		const double behind = double(int64_t(h->writePos.load() - st.frame)) / std::max(1.0, h->sampleRate.load()) * 1e3;
+		if (st.valid)
+			std::printf("  stamp: frame %llu (%.1f ms before writePos) = beat %.4f, %.3f BPM, quantum %.0f\n",
+			            (unsigned long long)st.frame, behind, st.beat, st.tempo, st.quantum);
+		else
+			std::printf("  stamp: invalid (no LINK, Link off or no peer)\n");
+	} else {
+		std::printf("  stamp: none\n");
+	}
+	double ms = 0;
+	int64_t age = 0;
+	if (rb::readLateness(h, now, ms, age))
+		std::printf("  lateness: %+.3f ms, measured %.2f s ago%s\n", ms, age * 1e-9,
+		            age < rb::kLatenessMaxAgeNs ? "" : " (stale: LINK ignores it)");
+	else
+		std::printf("  lateness: none published\n");
 	return 0;
 }
 
@@ -304,7 +343,8 @@ int main(int argc, char** argv) {
 	if (argc < 3) {
 		std::fprintf(stderr,
 		             "usage: rbprobe send|recv|stat <bus> [opts]\n       rbprobe loop <busOut> <busIn> [opts]\n"
-		             "opts: --secs N --block B --rate R --freq F --channels C --margin MS --fixed --json\n");
+		             "opts: --secs N --block B --rate R --freq F --channels C --margin MS --fixed --json\n"
+		             "      send: --stamp-bpm BPM --epoch NS\n");
 		return 1;
 	}
 	std::string mode = argv[1];
@@ -321,6 +361,8 @@ int main(int argc, char** argv) {
 		else if (a == "--margin") o.margin = next();
 		else if (a == "--fixed") o.fixed = true;
 		else if (a == "--json") o.json = true;
+		else if (a == "--stamp-bpm") o.stampBpm = next();
+		else if (a == "--epoch") o.epoch = i + 1 < argc ? std::strtoll(argv[++i], nullptr, 10) : 0;
 		else pos.push_back(a);
 	}
 #ifdef _WIN32
