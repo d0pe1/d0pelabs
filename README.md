@@ -119,8 +119,9 @@ is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack 
   Glue, CableColourKey, RackMCP Bridge. The previous default is kept at
   `Documents\rackbridge\backups\rack-template-before-rackbridge-2026-12-18.vcv`.
 - **Live:** the rig set, plus (one colour, to be grouped as "VCV"): VCV Main (Receive
-  bus 1, 1/2), rackbridge MIDI, Voice 1-4 (input KeyLab, MIDI To "n-rackbridge MIDI"),
-  and a Receive first on returns A-D (bus 1, 3/4-9/10, Mix add). Needs a set
+  bus 1, 1/2), VCV Aux A-D (Receive bus 1, 3/4 / 5/6 / 7/8 / 9/10, output Sends Only,
+  each at 0 dB into its own return A-D; the returns hold only the FX), rackbridge
+  MIDI, Voice 1-4 (input KeyLab, MIDI To "n-rackbridge MIDI"). Needs a set
   compensation larger than the round trip (~25 ms; Overbridge gives 53 ms) for MIDI to
   land on the grid; VOICE's context menu says if notes arrive late.
 
