@@ -172,23 +172,23 @@ struct SendWidget : ModuleWidget {
 		};
 		addChild(screen);
 
-		const float lx[3] = {cx - 11.f, cx, cx + 11.f};
-		addChild(createLightCentered<MediumLight<GreenLight>>(mm2px(Vec(lx[0], 45.f)), module, Send::OK_LIGHT));
-		addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(lx[1], 45.f)), module, Send::INUSE_LIGHT));
-		addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(lx[2], 45.f)), module, Send::LISTEN_LIGHT));
-		addLabel(this, Vec(lx[0], 49.f), "OK", 6.f);
-		addLabel(this, Vec(lx[1], 49.f), "IN USE", 6.f);
-		addLabel(this, Vec(lx[2], 49.f), "LISTEN", 6.f);
+		const float lx[3] = {cx - 14.f, cx, cx + 14.f};  // same layout as RECV
+		addChild(createLightCentered<MediumLight<GreenLight>>(mm2px(Vec(lx[0], 60.f)), module, Send::OK_LIGHT));
+		addChild(createLightCentered<MediumLight<RedLight>>(mm2px(Vec(lx[1], 60.f)), module, Send::INUSE_LIGHT));
+		addChild(createLightCentered<MediumLight<YellowLight>>(mm2px(Vec(lx[2], 60.f)), module, Send::LISTEN_LIGHT));
+		addLabel(this, Vec(lx[0], 64.f), "OK", 6.f);
+		addLabel(this, Vec(lx[1], 64.f), "IN USE", 6.f);
+		addLabel(this, Vec(lx[2], 64.f), "LISTEN", 6.f);
 
 		for (int i = 0; i < 16; ++i) {
 			const float x = cx - 18.f + 12.f * (i % 4);
-			const float y = 60.f + 11.f * (i / 4);
-			addLabel(this, Vec(x, y - 5.5f), string::f("%d", i + 1), 6.5f);
+			const float y = 73.f + 10.5f * (i / 4);
+			addLabel(this, Vec(x, y - 5.f), string::f("%d", i + 1), 6.f);
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Send::inId(i)));
 		}
-		addLabel(this, Vec(cx - 9.f, 110.f), "POLY", 7.f);
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx + 2.f, 110.f)), module, Send::POLY_INPUT));
-		addLabel(this, Vec(cx, 119.f), "to Live · ±5 V = full scale", 5.f, nvgRGB(0x90, 0x98, 0xa0));
+		addLabel(this, Vec(cx, 110.f), "POLY", 7.f);
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx, 116.f)), module, Send::POLY_INPUT));
+		addLabel(this, Vec(cx, 123.5f), "to Live · ±5 V = full scale", 5.f, nvgRGB(0x90, 0x98, 0xa0));
 	}
 };
 

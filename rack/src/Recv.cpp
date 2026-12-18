@@ -179,13 +179,13 @@ struct RecvWidget : ModuleWidget {
 
 		for (int i = 0; i < 16; ++i) {
 			const float x = cx - 18.f + 12.f * (i % 4);
-			const float y = 74.f + 10.5f * (i / 4);
+			const float y = 73.f + 10.5f * (i / 4);
 			addLabel(this, Vec(x, y - 5.f), string::f("%d", i + 1), 6.f);
 			addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(x, y)), module, Recv::outId(i)));
 		}
-		addLabel(this, Vec(cx - 9.f, 117.5f), "POLY", 7.f);
-		addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(cx + 2.f, 117.5f)), module, Recv::POLY_OUTPUT));
-		addLabel(this, Vec(cx, 124.f), "from Live · full scale = ±5 V", 5.f, nvgRGB(0x90, 0x98, 0xa0));
+		addLabel(this, Vec(cx, 110.f), "POLY", 7.f);
+		addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(cx, 116.f)), module, Recv::POLY_OUTPUT));
+		addLabel(this, Vec(cx, 123.5f), "from Live · full scale = ±5 V", 5.f, nvgRGB(0x90, 0x98, 0xa0));
 	}
 
 	void appendContextMenu(Menu* menu) override {
