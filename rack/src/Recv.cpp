@@ -1,4 +1,4 @@
-// rackbridge RECV: a named rbcore stream into Rack, drift-compensated by rb::Receiver.
+// rackbridge RECV: a stream from Live (torack<NN>) into Rack, drift-compensated by rb::Receiver.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <rb/receiver.hpp>
 
@@ -10,7 +10,9 @@
 struct Recv : Module, Serviced {
 	enum ParamId { BUS_PARAM, MARGIN_PARAM, AUTO_PARAM, NUM_PARAMS };
 	enum InputId { NUM_INPUTS };
-	enum OutputId { ENUMS(OUT_OUTPUT, 8), POLY_OUTPUT, NUM_OUTPUTS };
+	// Outputs 9-16 come after POLY so patches from the 8-output version keep their cables.
+	enum OutputId { ENUMS(OUT_OUTPUT, 8), POLY_OUTPUT, ENUMS(OUT9_OUTPUT, 8), NUM_OUTPUTS };
+	static int outId(int i) { return i < 8 ? OUT_OUTPUT + i : OUT9_OUTPUT + i - 8; }
 	enum LightId { ALIVE_LIGHT, LOCKED_LIGHT, UNDERRUN_LIGHT, NUM_LIGHTS };
 
 	// Threading as in SEND: the worker opens `rx` (bus change, retry), holding `mtx`;
@@ -37,7 +39,7 @@ struct Recv : Module, Serviced {
 		getParamQuantity(BUS_PARAM)->snapEnabled = true;
 		configParam(MARGIN_PARAM, 0.5f, 20.f, 1.5f, "Safety margin", " ms");
 		configSwitch(AUTO_PARAM, 0.f, 1.f, 1.f, "Auto margin (grows by half after an underrun)", {"Off", "On"});
-		for (int i = 0; i < 8; ++i) configOutput(OUT_OUTPUT + i, string::f("Channel %d", i + 1));
+		for (int i = 0; i < 16; ++i) configOutput(outId(i), string::f("Channel %d", i + 1));
 		configOutput(POLY_OUTPUT, "Polyphonic (all stream channels)");
 		configLight(ALIVE_LIGHT, "Sender alive");
 		configLight(LOCKED_LIGHT, "Locked (drift loop settled)");
@@ -88,7 +90,7 @@ struct Recv : Module, Serviced {
 			mtx.unlock();
 		}
 
-		for (int i = 0; i < 8; ++i) outputs[OUT_OUTPUT + i].setVoltage(buf[i] * kVoltsPerUnit);
+		for (int i = 0; i < 16; ++i) outputs[outId(i)].setVoltage(buf[i] * kVoltsPerUnit);
 		const int pc = clamp(channels, 1, int(rb::kMaxChannels));
 		outputs[POLY_OUTPUT].setChannels(pc);
 		for (int c = 0; c < pc; ++c) outputs[POLY_OUTPUT].setVoltage(buf[c] * kVoltsPerUnit, c);
@@ -105,14 +107,14 @@ struct Recv : Module, Serviced {
 		if (openBus.load() != b && now - lastTryNs > 200'000'000) {
 			lastTryNs = now;
 			std::lock_guard<std::mutex> lock(mtx);
-			openBus = rx.open(busName(b)) ? b : 0;
+			openBus = rx.open(recvBusName(b)) ? b : 0;
 		}
 		if (logStats.load() && now - lastLogNs > 5'000'000'000LL) {
 			lastLogNs = now;
 			const rb::ReceiverStats s = rx.stats();
 			INFO("rackbridge RECV %s: alive %d locked %d ch %u rate %.0f latency %.3f ms ppm %+.2f margin "
 			     "%.3f/%.3f ms blocks %u/%u underruns %u overruns %u resyncs %u",
-			     busName(b).c_str(), s.producerAlive, s.locked, s.channels, s.producerRate, s.latencyMs, s.ppm,
+			     recvBusName(b).c_str(), s.producerAlive, s.locked, s.channels, s.producerRate, s.latencyMs, s.ppm,
 			     s.marginMs, s.targetMarginMs, s.producerBurst, s.consumerBurst, s.underruns, s.overruns,
 			     s.resyncs);
 		}
@@ -121,7 +123,7 @@ struct Recv : Module, Serviced {
 	std::vector<std::string> statLines() {
 		const rb::ReceiverStats s = rx.stats();
 		std::vector<std::string> l;
-		l.push_back(busName(bus()) + string::f(" %2uch %4.1fk", s.channels, s.producerRate / 1000.0));
+		l.push_back(recvBusName(bus()) + string::f(" %2uch %4.1fk", s.channels, s.producerRate / 1000.0));
 		l.push_back(string::f("lat %6.2f ms", s.latencyMs));
 		l.push_back(string::f("ppm %+7.2f", s.ppm));
 		l.push_back(string::f("mrg %4.1f/%4.1f", s.marginMs, rx.marginMs()));
@@ -162,7 +164,7 @@ struct RecvWidget : ModuleWidget {
 		screen->box.size = mm2px(Vec(42.f, 25.f));
 		screen->fontSize = 10.f;
 		screen->lines = [module]() -> std::vector<std::string> {
-			if (!module) return {"bus01  2ch 48.0k", "lat   6.00 ms", "ppm   +0.00", "mrg  1.5/ 1.5", "und 0 ovr 0", "alive locked"};
+			if (!module) return {"torack01 2ch 48.0k", "lat   6.00 ms", "ppm   +0.00", "mrg  1.5/ 1.5", "und 0 ovr 0", "alive locked"};
 			return module->statLines();
 		};
 		addChild(screen);
@@ -175,22 +177,22 @@ struct RecvWidget : ModuleWidget {
 		addLabel(this, Vec(lx[1], 64.f), "LOCK", 6.f);
 		addLabel(this, Vec(lx[2], 64.f), "UNDER", 6.f);
 
-		for (int i = 0; i < 8; ++i) {
-			const float x = i < 4 ? cx - 10.f : cx + 10.f;
-			const float y = 74.f + 10.5f * (i % 4);
-			addLabel(this, Vec(x - 7.f, y), string::f("%d", i + 1), 6.5f);
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Recv::OUT_OUTPUT + i));
+		for (int i = 0; i < 16; ++i) {
+			const float x = cx - 18.f + 12.f * (i % 4);
+			const float y = 74.f + 10.5f * (i / 4);
+			addLabel(this, Vec(x, y - 5.f), string::f("%d", i + 1), 6.f);
+			addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(x, y)), module, Recv::outId(i)));
 		}
-		addLabel(this, Vec(cx - 9.f, 117.f), "POLY", 7.f);
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(cx + 2.f, 117.f)), module, Recv::POLY_OUTPUT));
-		addLabel(this, Vec(cx, 124.f), "full scale = ±5 V", 5.f, nvgRGB(0x90, 0x98, 0xa0));
+		addLabel(this, Vec(cx - 9.f, 117.5f), "POLY", 7.f);
+		addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(cx + 2.f, 117.5f)), module, Recv::POLY_OUTPUT));
+		addLabel(this, Vec(cx, 124.f), "from Live · full scale = ±5 V", 5.f, nvgRGB(0x90, 0x98, 0xa0));
 	}
 
 	void appendContextMenu(Menu* menu) override {
 		Recv* module = getModule<Recv>();
 		if (!module) return;
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("Stream (" + busName(module->bus()) + ")"));
+		menu->addChild(createMenuLabel("Stream (" + recvBusName(module->bus()) + ")"));
 		for (const std::string& s : module->statLines()) menu->addChild(createMenuLabel(s));
 		menu->addChild(createBoolMenuItem(
 		    "Log stats to the Rack log every 5 s", "", [=]() { return module->logStats.load(); },

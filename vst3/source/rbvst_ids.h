@@ -33,12 +33,14 @@ namespace send {
 enum : Steinberg::Vst::ParamID {
 	kBus = 0,
 	kThru,
+	kPair,  // appended: older states keep their layout
 	kNumIn,
 
 	kStatus = 100,  // read-only outputs
 	kListening,
+	kSync,  // what marks the host's audio cycles on a shared bus (SharedBus::Sync)
 };
-enum Status { kOff = 0, kOk = 1, kNameInUse = 2, kError = 3 };
+enum Status { kOff = 0, kOk = 1, kNameInUse = 2, kError = 3, kPairInUse = 4 };
 }  // namespace send
 
 }  // namespace rbvst

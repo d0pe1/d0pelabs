@@ -48,6 +48,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <random>
 #include <thread>
 #include <vector>
 
@@ -66,7 +67,7 @@ namespace rx {
 enum : ParamID { kBus = 0, kPair, kMargin, kAuto, kMix, kLatency = 100, kDrift, kUnderruns, kStatus, kLateness };
 }
 namespace tx {
-enum : ParamID { kBus = 0, kThru, kStatus = 100, kListening };
+enum : ParamID { kBus = 0, kThru, kPair, kStatus = 100, kListening, kSync };
 }
 double busNorm(int bus) { return (bus - 1) / 15.0; }
 double pairNorm(int pair) { return (pair - 1) / 7.0; }
@@ -679,8 +680,8 @@ void testSend(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	};
 	auto none = [](int64_t, const std::vector<float>&, const std::vector<float>&) { return true; };
 	runPaced(p, pace, 0.3, feed, none);
-	StreamInfo s6 = streamInfo("bus06");
-	check(s6.producerLive && s6.rate == o.rate, "bus06 has a live producer at %.0f Hz", s6.rate);
+	StreamInfo s6 = streamInfo("torack06");
+	check(s6.producerLive && s6.rate == o.rate, "torack06 has a live producer at %.0f Hz", s6.rate);
 
 	Child probe;
 	char cmd[512];
@@ -730,17 +731,23 @@ void testSend(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 
 	// BUS change: bus06 released, bus08 live.
 	p.setParam(tx::kBus, busNorm(8));
+	StreamInfo a, b;
+	const double moved = runUntil(p, pace, 2.0, feed, [&](const std::vector<float>&, const std::vector<float>&) {
+		a = streamInfo("torack06");
+		b = streamInfo("torack08");
+		return a.token == 0 && b.producerLive;
+	});
 	runPaced(p, pace, 0.5, feed, none);
-	StreamInfo a = streamInfo("bus06"), b = streamInfo("bus08");
-	check(a.token == 0 && b.producerLive && p.plain(tx::kStatus) == 1,
-	      "BUS -> bus 08: bus06 released (token %llx), bus08 live, status %s", (unsigned long long)a.token,
-	      p.outText(tx::kStatus).c_str());
+	const uint64_t later = streamInfo("torack06").token;  // and nobody takes it back
+	check(moved > 0 && later == 0 && p.plain(tx::kStatus) == 1,
+	      "BUS -> bus 08 after %.0f ms: torack06 released (token %llx), torack08 live %d, status %s", moved * 1000,
+	      (unsigned long long)a.token, int(b.producerLive), p.outText(tx::kStatus).c_str());
 
 	// Name in use: another producer holds bus09.
 	rb::Sender other;
 	std::atomic<bool> stop{false};
-	bool got = other.open("bus09", 2, o.rate) == rb::Sender::Status::Ok;
-	check(got, "a second producer claims bus09");
+	bool got = other.open("torack09", 2, o.rate) == rb::Sender::Status::Ok;
+	check(got, "a second producer claims torack09");
 	std::thread holder([&] {
 		std::vector<float> z(128, 0.f);
 		const float* in[2] = {z.data(), z.data()};
@@ -758,25 +765,126 @@ void testSend(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	double took = runUntil(p, pace, 3.0, feed, [&](const std::vector<float>&, const std::vector<float>&) {
 		return p.plain(tx::kStatus) == 1;
 	});
-	check(took > 0 && streamInfo("bus09").producerLive, "bus09 freed: Send claims it after %.0f ms (retry), status %s",
+	check(took > 0 && streamInfo("torack09").producerLive, "torack09 freed: Send claims it after %.0f ms (retry), status %s",
 	      took * 1000, p.outText(tx::kStatus).c_str());
 
 	// setActive(false/true).
 	p.deactivate();
-	check(streamInfo("bus09").token == 0, "setActive(false) releases bus09");
+	check(streamInfo("torack09").token == 0, "setActive(false) releases torack09");
 	p.activate();
 	pace.restart();
 	runPaced(p, pace, 0.3, feed, none);
-	check(streamInfo("bus09").producerLive && p.plain(tx::kStatus) == 1, "setActive(true): bus09 live again, status %s",
+	check(streamInfo("torack09").producerLive && p.plain(tx::kStatus) == 1, "setActive(true): torack09 live again, status %s",
 	      p.outText(tx::kStatus).c_str());
 
 	p.setParam(tx::kThru, 0.0);
 	runPaced(p, pace, 0.05, feed, none);
 	stateRoundTrip(f, "rackbridge Send", p, {tx::kBus, tx::kThru}, o);
 	check(p.text(tx::kBus, busNorm(9)) == "bus 09" && p.text(tx::kThru, 1.0) == "on" &&
-	          p.text(tx::kStatus, 2 / 3.0) == "name in use" && p.text(tx::kListening, 1.0) == "yes",
+	          p.text(tx::kStatus, 2 / 4.0) == "name in use" && p.text(tx::kListening, 1.0) == "yes",
 	      "Send strings: \"%s\", \"%s\", \"%s\", \"%s\"", p.text(tx::kBus, busNorm(9)).c_str(),
-	      p.text(tx::kThru, 1.0).c_str(), p.text(tx::kStatus, 2 / 3.0).c_str(), p.text(tx::kListening, 1.0).c_str());
+	      p.text(tx::kThru, 1.0).c_str(), p.text(tx::kStatus, 2 / 4.0).c_str(), p.text(tx::kListening, 1.0).c_str());
+}
+
+// --- shared: three Sends on one bus, sample-aligned -----------------------------------
+
+// Every Send gets the same signal (a function of the host frame), so the stream must
+// carry identical samples on each member's pair. Calls come in random order per cycle,
+// as a host's worker threads would make them.
+void testShared(const VST3::Hosting::PluginFactory& f, const Opts& o) {
+	std::printf("\n== shared bus: Sends on pairs 1/2, 3/4, 7/8 of bus 11 ==\n");
+	const int pairs[3] = {1, 2, 4};
+	Plug p[3];
+	for (int k = 0; k < 3; ++k) {
+		if (!p[k].create(f, "rackbridge Send") || !p[k].prepare(o.rate, o.block)) {
+			check(false, "create + prepare Send %d", k);
+			return;
+		}
+		p[k].activate();
+		p[k].setParam(tx::kBus, busNorm(11));
+		p[k].setParam(tx::kPair, (pairs[k] - 1) / 7.0);
+	}
+	std::vector<float> z(size_t(o.block), 0.f), oL(size_t(o.block)), oR(size_t(o.block));
+	auto sig = [](int64_t g) { return 0.001f * float((g * 7919) % 997 + 1); };
+	std::mt19937 rng(7);
+	int64_t cycle = 0;
+	// One host cycle: each member in random order (skip[k]: member k is not processed).
+	// time: 0 none, 1 continuous time shared by all, 2 continuous time shifted per member.
+	auto run = [&](int cycles, int time, double skipProb) {
+		std::vector<float> l(size_t(o.block)), r(size_t(o.block));
+		for (int c = 0; c < cycles; ++c, ++cycle) {
+			for (int i = 0; i < o.block; ++i) {
+				l[size_t(i)] = sig(cycle * o.block + i);
+				r[size_t(i)] = -l[size_t(i)];
+			}
+			int order[3] = {0, 1, 2};
+			std::shuffle(order, order + 3, rng);
+			for (int k : order) {
+				if (k == 1 && std::uniform_real_distribution<double>(0, 1)(rng) < skipProb) continue;
+				ProcessContext& ctx = p[k].ctx;
+				ctx.state = time ? ProcessContext::kContTimeValid : 0;
+				ctx.continousTimeSamples = cycle * o.block + (time == 2 ? 64 * k : 0);
+				p[k].process(l.data(), r.data(), oL.data(), oR.data());
+			}
+		}
+	};
+	// Compares the pairs over the last `frames` frames of the stream; with `bGaps`,
+	// member 1's silent blocks (skipped cycles) are not counted as errors.
+	auto compare = [&](int64_t frames, bool bGaps, int& bad, int64_t& seen) {
+		bad = 0;
+		seen = 0;
+		rb::Stream s;
+		if (!s.open("torack11")) return;
+		const uint64_t w = s.header()->writePos.load();
+		const uint32_t ch = s.header()->channels.load();
+		for (uint64_t i = w - uint64_t(frames); i < w; ++i) {
+			const float* fr = s.data() + size_t(i & rb::kMask) * rb::kMaxChannels;
+			const float a = fr[0];
+			if (a == 0) continue;
+			++seen;
+			if (fr[1] != -a || fr[6] != a || fr[7] != -a) ++bad;
+			if (fr[2] == 0 && bGaps) continue;
+			if (fr[2] != a || fr[3] != -a) ++bad;
+		}
+		if (ch != 8) bad += 1000000;
+	};
+	run(20, 0, 0);  // parameters reach the plug-ins, the workers join the bus
+	std::this_thread::sleep_for(std::chrono::milliseconds(200));
+	run(20, 0, 0);
+	check(p[0].plain(tx::kStatus) == 1 && p[1].plain(tx::kStatus) == 1 && p[2].plain(tx::kStatus) == 1,
+	      "all three joined bus 11: %s / %s / %s", p[0].outText(tx::kStatus).c_str(), p[1].outText(tx::kStatus).c_str(),
+	      p[2].outText(tx::kStatus).c_str());
+
+	int bad;
+	int64_t seen;
+	run(1000, 0, 0);
+	compare(1000 * o.block, false, bad, seen);
+	check(seen > 900 * o.block && bad == 0, "no host time, random order: %lld frames, %d misaligned", (long long)seen, bad);
+
+	run(1000, 1, 0);  // a shared host time: trusted after 500 cycles
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	run(10, 1, 0);
+	check(p[0].outText(tx::kSync) == "continuous time", "host time that agrees is trusted: sync %s",
+	      p[0].outText(tx::kSync).c_str());
+	run(1000, 1, 0.2);  // member 1 skips a fifth of the cycles
+	compare(1000 * o.block, true, bad, seen);
+	check(seen > 900 * o.block && bad == 0, "trusted time, one member skips 20 %% of cycles: %lld frames, %d misaligned",
+	      (long long)seen, bad);
+
+	run(1000, 2, 0);  // a time shifted per member (latency compensation): dropped
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	run(10, 2, 0);
+	compare(1000 * o.block, false, bad, seen);
+	check(p[0].outText(tx::kSync) == "by order" && bad == 0, "time that differs per member is dropped: sync %s, %d misaligned",
+	      p[0].outText(tx::kSync).c_str(), bad);
+
+	p[1].setParam(tx::kPair, (pairs[0] - 1) / 7.0);  // ask for a pair that is taken
+	run(5, 0, 0);
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	run(5, 0, 0);
+	check(p[1].plain(tx::kStatus) == 4, "second Send asking for pair 1/2: status %s", p[1].outText(tx::kStatus).c_str());
+	for (Plug& q : p) q.deactivate();
+	check(streamInfo("torack11").token == 0, "last member leaving releases torack11");
 }
 
 // --- loop: Receive bus07 -> Send bus08 ----------------------------------------------
@@ -851,7 +959,7 @@ void testSync(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	p.activate();
 	p.setParam(rx::kBus, busNorm(10));
 	rb::Stream hdr;  // to read what Receive publishes, as SEND in Rack does
-	check(hdr.open("bus10"), "bus10 header mapped for reading");
+	check(hdr.open("tolive10"), "tolive10 header mapped for reading");
 	auto beatAt = [&](int64_t ns) { return double(ns - epoch) * 1e-9 * bpm / 60.0; };
 
 	Pacer pace(o.block / o.rate);
@@ -972,6 +1080,7 @@ int main(int argc, char** argv) {
 	if (o.only.empty() || o.only == "receive") testReceive(factory, o);
 	if (o.only.empty() || o.only == "send") testSend(factory, o);
 	if (o.only.empty() || o.only == "loop") testLoop(factory, o);
+	if (o.only.empty() || o.only == "shared") testShared(factory, o);
 	if (o.only.empty() || o.only == "sync") testSync(factory, o);
 
 	std::printf("\n%d/%d checks passed\n", g_checks - g_failed, g_checks);

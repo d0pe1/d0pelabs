@@ -12,8 +12,10 @@ travels through shared memory, with drift-compensating resampling. GPLv3.
 - `docs/DESIGN.md` — how it works and why.
 - `tools/tools.md` — the helper programs.
 
-Streams are named `bus01` … `bus16`. A SEND on bus 3 in Rack is heard by every
-Receive set to bus 3 in Live, and the other way round.
+Buses are one-way, 16 in each direction (since 2026-12-18): Rack → Live streams are
+`tolive01` … `tolive16`, Live → Rack streams are `torack01` … `torack16`. A SEND on
+bus 3 in Rack is heard by every Receive set to bus 3 in Live; Sends set to bus 3 in
+Live are heard by every RECV on bus 3 in Rack. Each bus carries up to 16 channels.
 
 ## Build and test the core
 
@@ -28,11 +30,12 @@ g++ -std=c++17 -O2 -Icore/include core/test/test_core.cpp -o build/test_core.exe
 
 Modules (slug `rackbridge`):
 
-- **SEND**: BUS 1-16, inputs 1-8 or POLY (POLY wins; channels = its count, else the
-  highest connected input, at least 2). LEDs: OK, IN USE (another sender owns the
+- **SEND** (to Live, 10HP): BUS 1-16, inputs 1-16 or POLY (POLY wins; channels =
+  its count, else the highest connected input, at least 2). LEDs: OK, IN USE (another sender owns the
   name), LISTEN (a receiver is connected).
-- **RECV**: BUS 1-16, MARGIN 0.5-20 ms, AUTO (margin grows after an underrun).
-  Outputs 1-8 plus POLY with the stream's channel count. The screen and the context
+- **RECV** (from Live): BUS 1-16, MARGIN 0.5-20 ms, AUTO (margin grows after an
+  underrun). Outputs 1-16 plus POLY with the stream's channel count. (Jacks 9-16
+  have ids after POLY, so patches from the 8-jack version keep their cables.) The screen and the context
   menu show latency, drift (ppm), margin, underruns, and whether the sender is alive
   and the loop locked. The context menu can log the stats to Rack's log every 5 s.
 - **LINK**: Ableton Link clock. Outputs CLOCK (50 % gate at 1-48 PPQN; other rates: CLOCKS), RESET
@@ -66,6 +69,22 @@ compensation".
 **Levels:** the stream carries floats where ±1.0 is the DAW's full scale. Rack audio
 is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack is
 0 dBFS in Live. (Rack's own Audio module maps ±10 V to full scale instead.)
+
+## Live plugins (VST3)
+
+- **rackbridge Receive**: Bus (Rack → Live) and **Pair** (1/2 … 15/16): plays that
+  pair of the bus on the track. **Mix** replace/add (add sums the stream with the
+  track's input, e.g. on a return track that also gets Live sends). Read-only:
+  latency, drift, underruns, status, Lateness (sync).
+- **rackbridge Send**: Bus (Live → Rack) and **Pair**: writes the track's stereo
+  signal to that pair. Any number of Sends in Live share one bus, one per pair, and
+  stay sample-aligned with each other (pitch, gate and velocity on three tracks
+  arrive in Rack on the same frame). **Thru** passes the input on. Read-only:
+  status (`ok`, `name in use`: another program owns the bus, `pair in use`: another
+  Send has this pair), receiver listening, **Sync** (what tells the Sends' audio
+  blocks apart: `by order`, or a host time Live gives every plug-in alike; see
+  `docs/DESIGN.md`, "Shared Live → Rack buses").
+- Both report 0 latency, so Live's delay compensation never changes.
 
 Build (MSYS2 MINGW64, Rack SDK 2.6.x):
 

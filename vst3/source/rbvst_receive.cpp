@@ -111,7 +111,7 @@ tresult PLUGIN_API Receive::setActive(TBool state) {
 		if (scratch_[0].empty())
 			for (auto& s : scratch_) s.assign(1024, 0.f);
 		openBus_ = bus();
-		rxOpen_ = rx_.open(busStream(openBus_));
+		rxOpen_ = rx_.open(rb::busStreamName(rb::Dir::ToLive, openBus_));
 		openGen_.fetch_add(1, std::memory_order_relaxed);
 		lastTryNs_ = rb::nowNs();
 		applySettings(true);
@@ -130,7 +130,7 @@ void Receive::workerTick() {
 	const int64_t now = rb::nowNs();
 	if (want == openBus_ && (rxOpen_ || now - lastTryNs_ < 1'000'000'000)) return;
 	guard_.lock();
-	rxOpen_ = rx_.open(busStream(want));
+	rxOpen_ = rx_.open(rb::busStreamName(rb::Dir::ToLive, want));
 	openGen_.fetch_add(1, std::memory_order_relaxed);
 	guard_.unlock();
 	openBus_ = want;

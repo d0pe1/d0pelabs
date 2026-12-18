@@ -29,8 +29,9 @@ struct ClockMessage {
 // scale. Rack audio is ±5 V, so SEND divides by kVoltsPerUnit and RECV multiplies.
 constexpr float kVoltsPerUnit = 5.f;
 
-// "bus01" .. "bus16"
-std::string busName(int bus);
+// Stream names: SEND writes "tolive01".."tolive16", RECV reads "torack01".."torack16".
+std::string sendBusName(int bus);
+std::string recvBusName(int bus);
 
 // One plugin-wide background thread (~100 Hz) for everything that must not run on
 // the audio thread: opening shared memory, enabling Link, logging. Modules

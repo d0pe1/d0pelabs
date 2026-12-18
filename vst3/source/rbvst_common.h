@@ -28,12 +28,6 @@ using namespace Steinberg::Vst;
 
 constexpr int kNumBuses = 16;
 
-inline std::string busStream(int bus) {
-	char b[8];
-	std::snprintf(b, sizeof b, "bus%02d", std::clamp(bus, 1, kNumBuses));
-	return b;
-}
-
 // Plain <-> normalized for a parameter with `steps` steps starting at `min`.
 inline int stepFromNorm(double v, int steps, int min = 0) {
 	return min + std::clamp(int(std::floor(std::clamp(v, 0.0, 1.0) * steps + 0.5)), 0, steps);

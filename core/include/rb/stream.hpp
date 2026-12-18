@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <thread>
@@ -15,6 +16,16 @@
 #include "shm.hpp"
 
 namespace rb {
+
+// Buses are one-way: 16 from Rack to Live ("tolive01".."tolive16") and 16 from Live to
+// Rack ("torack01".."torack16"), so a direction never competes with the other for a bus.
+enum class Dir { ToLive, ToRack };
+constexpr int kNumBuses = 16;
+inline std::string busStreamName(Dir d, int bus) {
+	char b[16];
+	std::snprintf(b, sizeof b, "%s%02d", d == Dir::ToLive ? "tolive" : "torack", std::clamp(bus, 1, kNumBuses));
+	return b;
+}
 
 constexpr uint32_t kMagic = 0x31534252u;  // "RBS1"
 constexpr uint32_t kVersion = 1;

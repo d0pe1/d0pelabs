@@ -1,4 +1,4 @@
-// rackbridge SEND: up to 16 channels from Rack into a named rbcore stream.
+// rackbridge SEND: up to 16 channels from Rack to Live (stream tolive<NN>).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <rb/stream.hpp>
 
@@ -10,7 +10,9 @@
 
 struct Send : Module, Serviced {
 	enum ParamId { BUS_PARAM, NUM_PARAMS };
-	enum InputId { ENUMS(IN_INPUT, 8), POLY_INPUT, NUM_INPUTS };
+	// Inputs 9-16 come after POLY so patches from the 8-input version keep their cables.
+	enum InputId { ENUMS(IN_INPUT, 8), POLY_INPUT, ENUMS(IN9_INPUT, 8), NUM_INPUTS };
+	static int inId(int i) { return i < 8 ? IN_INPUT + i : IN9_INPUT + i - 8; }
 	enum OutputId { NUM_OUTPUTS };
 	enum LightId { OK_LIGHT, INUSE_LIGHT, LISTEN_LIGHT, NUM_LIGHTS };
 
@@ -36,8 +38,8 @@ struct Send : Module, Serviced {
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		configParam(BUS_PARAM, 1.f, 16.f, 1.f, "Bus");
 		getParamQuantity(BUS_PARAM)->snapEnabled = true;
-		for (int i = 0; i < 8; ++i) configInput(IN_INPUT + i, string::f("Channel %d", i + 1));
-		configInput(POLY_INPUT, "Polyphonic (overrides 1-8, up to 16 channels)");
+		for (int i = 0; i < 16; ++i) configInput(inId(i), string::f("Channel %d", i + 1));
+		configInput(POLY_INPUT, "Polyphonic (overrides 1-16, up to 16 channels)");
 		configLight(OK_LIGHT, "Sending");
 		configLight(INUSE_LIGHT, "Bus name in use by another sender");
 		configLight(LISTEN_LIGHT, "A receiver is listening");
@@ -61,10 +63,10 @@ struct Send : Module, Serviced {
 			for (int c = 0; c < ch; ++c) frame[c] = inputs[POLY_INPUT].getVoltage(c) / kVoltsPerUnit;
 		} else {
 			ch = 2;
-			for (int i = 0; i < 8; ++i) {
-				if (!inputs[IN_INPUT + i].isConnected()) continue;
+			for (int i = 0; i < 16; ++i) {
+				if (!inputs[inId(i)].isConnected()) continue;
 				ch = std::max(ch, i + 1);
-				frame[i] = inputs[IN_INPUT + i].getVoltage() / kVoltsPerUnit;
+				frame[i] = inputs[inId(i)].getVoltage() / kVoltsPerUnit;
 			}
 		}
 		wantBus.store(b, std::memory_order_relaxed);
@@ -131,7 +133,7 @@ struct Send : Module, Serviced {
 		lastTryNs = now;
 		std::lock_guard<std::mutex> lock(mtx);
 		const double rate = wantRate.load(std::memory_order_relaxed);
-		sender.open(busName(b), uint32_t(wantChannels.load(std::memory_order_relaxed)), rate);
+		sender.open(sendBusName(b), uint32_t(wantChannels.load(std::memory_order_relaxed)), rate);
 		openBus = b;
 		curRate = rate;
 		status.store(int(sender.status()), std::memory_order_relaxed);
@@ -160,12 +162,12 @@ struct SendWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cx, 24.f)), module, Send::BUS_PARAM));
 
 		TextScreen* screen = new TextScreen;
-		screen->box.pos = mm2px(Vec(cx - 15.f, 31.5f));
-		screen->box.size = mm2px(Vec(30.f, 9.f));
+		screen->box.pos = mm2px(Vec(cx - 20.f, 31.5f));
+		screen->box.size = mm2px(Vec(40.f, 9.f));
 		screen->fontSize = 9.f;
 		screen->lines = [module]() -> std::vector<std::string> {
-			if (!module) return {"bus01", "sending"};
-			return {busName(module->bus()) + string::f("  %dch", module->wantChannels.load()),
+			if (!module) return {"tolive01", "sending"};
+			return {sendBusName(module->bus()) + string::f("  %dch", module->wantChannels.load()),
 			        module->statusText()};
 		};
 		addChild(screen);
@@ -178,15 +180,15 @@ struct SendWidget : ModuleWidget {
 		addLabel(this, Vec(lx[1], 49.f), "IN USE", 6.f);
 		addLabel(this, Vec(lx[2], 49.f), "LISTEN", 6.f);
 
-		for (int i = 0; i < 8; ++i) {
-			const float x = i < 4 ? cx - 8.f : cx + 8.f;
-			const float y = 60.f + 11.5f * (i % 4);
+		for (int i = 0; i < 16; ++i) {
+			const float x = cx - 18.f + 12.f * (i % 4);
+			const float y = 60.f + 11.f * (i / 4);
 			addLabel(this, Vec(x, y - 5.5f), string::f("%d", i + 1), 6.5f);
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Send::IN_INPUT + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x, y)), module, Send::inId(i)));
 		}
-		addLabel(this, Vec(cx, 103.5f), "POLY", 7.f);
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx, 109.f)), module, Send::POLY_INPUT));
-		addLabel(this, Vec(cx, 119.f), "±5 V = full scale", 5.f, nvgRGB(0x90, 0x98, 0xa0));
+		addLabel(this, Vec(cx - 9.f, 110.f), "POLY", 7.f);
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(cx + 2.f, 110.f)), module, Send::POLY_INPUT));
+		addLabel(this, Vec(cx, 119.f), "to Live · ±5 V = full scale", 5.f, nvgRGB(0x90, 0x98, 0xa0));
 	}
 };
 

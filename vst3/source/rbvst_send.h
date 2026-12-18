@@ -1,4 +1,4 @@
-// rackbridge Send: writes the track's stereo signal to an rbcore stream.
+// rackbridge Send: writes the track's stereo signal to one pair of a Live -> Rack bus.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
@@ -8,6 +8,7 @@
 
 #include "rbvst_common.h"
 #include "rbvst_ids.h"
+#include "rbvst_sharedbus.h"
 
 namespace rbvst {
 
@@ -35,23 +36,28 @@ public:
 
 private:
 	int bus() const { return stepFromNorm(in_[send::kBus].load(), kNumBuses - 1, 1); }
+	int pair() const { return stepFromNorm(in_[send::kPair].load(), 7, 1); }
 	void workerTick();
-	static int statusOf(rb::Sender::Status s);
+	void joinBus(int bus, int pair);
+	void leaveBus();
 
-	rb::Sender tx_;
-	StreamGuard guard_;
+	// The bus this instance writes (null while not joined); the audio thread reads it.
+	std::atomic<SharedBus*> shared_{nullptr};
 	Worker worker_;
 	std::atomic<double> in_[send::kNumIn];
 	std::atomic<int> status_{send::kOff};  // last status seen by the audio thread (or the worker)
 	std::atomic<bool> listening_{false};
+	std::atomic<int> sync_{0};  // SharedBus::Sync, for display
+	std::atomic<int> joinedPair_{1};
 
 	// worker-owned (and setActive's, while the worker is stopped)
-	int openBus_ = 0;
+	int openBus_ = 0, openPair_ = 0;
+	int triedBus_ = 0, triedPair_ = 0;  // last join attempt
 	int64_t lastTryNs_ = 0;
 
 	// audio thread
 	double sampleRate_ = 48000;
-	double sent_[2] = {-1, -1};
+	double sent_[3] = {-1, -1, -1};
 };
 
 }  // namespace rbvst

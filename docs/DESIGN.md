@@ -14,7 +14,7 @@ program keeps its own audio device, and audio travels between them in memory.
 | Part | Where | What |
 | --- | --- | --- |
 | `rbcore` | `core/include/rb/` | Header-only C++17: shared-memory stream, polyphase windowed-sinc resampler, PI drift controller, `Sender` / `Receiver`. Reusable reference DSP. |
-| Rack plugin | `rack/` | Modules: **LINK** (Ableton Link clock) with its **CLOCKS** expander, **SEND** and **RECV** (rbcore streams). |
+| Rack plugin | `rack/` | Modules: **LINK** (Ableton Link clock) with its **CLOCKS** expander, **SEND** (to Live) and **RECV** (from Live), 16 channels each. |
 | VST3 plugin | `vst3/` | **rackbridge Receive** and **rackbridge Send** for Live (or any VST3 host). |
 | Link Audio | later | Rack modules speaking Ableton Link Audio, for Live 12.4+ native interop and other machines. |
 
@@ -35,6 +35,38 @@ One named stream is one producer and any number of consumers.
 - One producer per name: a producer claims the stream with its token. A second producer
   sees a live heartbeat (< 500 ms) under another token and refuses ("name in use").
 - Consumers publish a heartbeat so the sender can show "connected".
+- Names are one-way (2026-12-18): `tolive01..16` (Rack SEND → Live Receive) and
+  `torack01..16` (Live Send → Rack RECV), built by `rb::busStreamName`. A direction
+  never competes with the other for a bus.
+
+### Shared Live → Rack buses
+
+A Live track is stereo, so one Send carries one pair. For a MIDI-as-audio voice
+(1V/oct, gate, velocity, pressure, CC1-4: four tracks, eight channels) all Sends on
+one bus must land in the stream on the same frame. `vst3/source/rbvst_sharedbus.h`:
+
+- Every Send in the Live process with the same BUS joins one `SharedBus` (one per
+  bus, process-wide). It owns the stream's Sender; the first member opens it, the
+  last closes it. A pair has one member ("pair in use" for a second).
+- Each call writes its pair into a 8192-frame ring at the current cycle's position;
+  the frames go to the stream once every active member has written them, so the
+  last member of a cycle sends it. A member not seen for half the ring (a stuck
+  track) stops holding the others back.
+- Which cycle a call belongs to: Live processes all tracks of cycle k before any of
+  cycle k+1, in any order, on several threads. A call starts a new cycle when its
+  member has already written the current one. That is exact unless a member skips a
+  cycle. A host time (ProcessContext `continousTimeSamples`, else `systemTime`) also
+  marks cycles and survives skips, but only if the host gives every plug-in the same
+  value in a cycle, which latency compensation may break. So a time is trusted only
+  after 500 cycles of agreement between members, and dropped again when it keeps
+  starting cycles for members that have not written the current one (a leaky count:
+  rare skips stay below the limit, a per-track time does not). The Send's read-only
+  **Sync** parameter shows the mode in use.
+- Tested in `tools/rbvst3host.cpp` (`shared`): three Sends in random order per cycle,
+  without a host time, with a shared time and one member skipping 20 % of cycles,
+  and with a per-member shifted time: 0 misaligned frames in each case.
+- What Live 12 actually provides was not known when this was written; read the Sync
+  parameter of a Send in Live.
 
 ## Clock domains
 

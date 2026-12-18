@@ -11,7 +11,8 @@
 //       send only: --stamp-bpm BPM (publish beat stamps of a fake, Link-free timeline:
 //       frame n plays beat n / rate * BPM / 60)  --epoch NS (rb::nowNs time of frame 0)
 // stat also prints the sync fields: feature bits, the beat stamp, the measured lateness.
-// <bus> is 1..16 (-> bus01..bus16) or a raw stream name.
+// <bus> is 1..16 or a raw stream name. Numbers name the bus the way Rack uses it:
+// send and loop <busOut> write tolive<NN>; recv and loop <busIn> read torack<NN>; stat reads tolive<NN>.
 //
 // Build (MSYS2 MINGW64):
 //   g++ -std=c++17 -O2 -Icore/include tools/rbprobe.cpp -o build/rbprobe.exe -static -ladvapi32 -lwinmm
@@ -44,14 +45,12 @@ struct Opts {
 	int64_t epoch = 0;  // send: start of the schedule and of that timeline (rb::nowNs clock); 0 = now
 };
 
-std::string busName(const std::string& s) {
+// rbprobe plays Rack's part: a number names the bus in the direction Rack would use it
+// (send: to Live, recv: to Rack); anything else is a raw stream name ("torack03").
+std::string busName(const std::string& s, rb::Dir d) {
 	char* end = nullptr;
 	long n = std::strtol(s.c_str(), &end, 10);
-	if (end && *end == 0 && n >= 1 && n <= 16) {
-		char buf[8];
-		std::snprintf(buf, sizeof buf, "bus%02ld", n);
-		return buf;
-	}
+	if (end && *end == 0 && n >= 1 && n <= 16) return rb::busStreamName(d, int(n));
 	return s;
 }
 
@@ -369,15 +368,15 @@ int main(int argc, char** argv) {
 	timeBeginPeriod(1);
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 #endif
-	if (mode == "stat") return runStat(busName(pos[0]));
-	if (mode == "send") return runSend(busName(pos[0]), o);
+	if (mode == "stat") return runStat(busName(pos[0], rb::Dir::ToLive));
+	if (mode == "send") return runSend(busName(pos[0], rb::Dir::ToLive), o);
 	if (mode == "recv") {
-		RecvResult r = runRecv(busName(pos[0]), o, o.json);
-		printResult("recv", busName(pos[0]), r, o);
+		RecvResult r = runRecv(busName(pos[0], rb::Dir::ToRack), o, o.json);
+		printResult("recv", busName(pos[0], rb::Dir::ToRack), r, o);
 		return r.stats.locked && r.lateUnderruns == 0 ? 0 : 3;
 	}
 	if (mode == "loop" && pos.size() >= 2) {
-		std::string out = busName(pos[0]), in = busName(pos[1]);
+		std::string out = busName(pos[0], rb::Dir::ToLive), in = busName(pos[1], rb::Dir::ToRack);
 		int64_t sendStart = 0;
 		std::atomic<bool> started{false};
 		std::thread t([&] {

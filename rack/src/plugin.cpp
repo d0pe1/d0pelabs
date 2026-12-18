@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin.hpp"
 
+#include <rb/stream.hpp>
+
 #include <algorithm>
 #include <condition_variable>
 #include <mutex>
@@ -18,12 +20,8 @@ void init(Plugin* p) {
 	p->addModel(modelClocks);
 }
 
-std::string busName(int bus) {
-	bus = clamp(bus, 1, 16);
-	char buf[8];
-	std::snprintf(buf, sizeof(buf), "bus%02d", bus);
-	return buf;
-}
+std::string sendBusName(int bus) { return rb::busStreamName(rb::Dir::ToLive, bus); }
+std::string recvBusName(int bus) { return rb::busStreamName(rb::Dir::ToRack, bus); }
 
 // --- worker -----------------------------------------------------------------------
 // The thread runs only while at least one module is registered, so it is always

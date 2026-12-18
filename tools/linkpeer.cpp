@@ -226,13 +226,12 @@ int main(int argc, char** argv) {
 
 	rb::Stream stream;
 	if (o.bus > 0) {
-		char name[8];
-		std::snprintf(name, sizeof(name), "bus%02d", o.bus);
+		const std::string name = rb::busStreamName(rb::Dir::ToLive, o.bus);  // what Rack's SEND writes
 		if (!stream.open(name)) {
-			std::printf("ABORT: cannot open stream %s\n", name);
+			std::printf("ABORT: cannot open stream %s\n", name.c_str());
 			return 5;
 		}
-		std::printf("reading %s raw\n", name);
+		std::printf("reading %s raw\n", name.c_str());
 	}
 
 	// settle 2 s, then measure
