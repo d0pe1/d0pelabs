@@ -290,6 +290,7 @@ public:
 
 	Status status() const { return status_; }
 	uint32_t channels() const { return channels_; }
+	uint64_t token() const { return token_; }  // this producer's claim on the stream
 
 	// Stream index of the next frame written (for BeatStamp::frame).
 	uint64_t nextFrame() const {

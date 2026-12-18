@@ -26,6 +26,7 @@
 // Build: cmake --build build/vst3 --target rbvst3host (see vst3/CMakeLists.txt).
 
 #include "public.sdk/source/common/memorystream.h"
+#include "public.sdk/source/vst/hosting/eventlist.h"
 #include "public.sdk/source/vst/hosting/hostclasses.h"
 #include "public.sdk/source/vst/hosting/module.h"
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
@@ -34,8 +35,11 @@
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "pluginterfaces/vst/ivstevents.h"
+#include "pluginterfaces/vst/ivstmidicontrollers.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
 
+#include <rb/midi.hpp>
 #include <rb/receiver.hpp>
 
 #include <algorithm>
@@ -789,6 +793,105 @@ void testSend(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	      p.text(tx::kThru, 1.0).c_str(), p.text(tx::kStatus, 2 / 4.0).c_str(), p.text(tx::kListening, 1.0).c_str());
 }
 
+// --- midi: rackbridge MIDI stamps each event with its stream frame -------------------
+
+// A note-on / note-off on channel 3, CC1 and pitch bend through IMidiMapping, at known
+// sample offsets in known blocks; the event ring must hold them with frame = the
+// timeline stream's frame at block start + offset, in time order, with the right bytes.
+void testMidi(const VST3::Hosting::PluginFactory& f, const Opts& o) {
+	std::printf("\n== rackbridge MIDI: events stamped with stream frames ==\n");
+	Plug p;
+	if (!p.create(f, "rackbridge MIDI")) {
+		check(false, "create rackbridge MIDI");
+		return;
+	}
+	SpeakerArrangement st = SpeakerArr::kStereo;
+	check(p.proc->setBusArrangements(nullptr, 0, &st, 1) == kResultOk, "no audio inputs, one stereo output");
+	ProcessSetup setup{kRealtime, kSample32, o.block, o.rate};
+	p.proc->setupProcessing(setup);
+	p.comp->activateBus(kAudio, kOutput, 0, true);
+	p.comp->activateBus(kEvent, kInput, 0, true);
+	p.data.prepare(*p.comp, o.block, kSample32);
+	EventList events;
+	p.data.inputEvents = &events;
+	p.data.processContext = &p.ctx;
+	p.data.inputParameterChanges = &p.inCh;
+	p.data.outputParameterChanges = &p.outCh;
+
+	ParamID cc1 = 0, bend = 0;
+	IMidiMapping* mm = nullptr;
+	const bool mapped = p.ctl->queryInterface(IMidiMapping::iid, reinterpret_cast<void**>(&mm)) == kResultOk && mm &&
+	                    mm->getMidiControllerAssignment(0, 2, 1, cc1) == kResultTrue &&
+	                    mm->getMidiControllerAssignment(0, 2, kPitchBend, bend) == kResultTrue;
+	if (mm) mm->release();
+	check(mapped, "IMidiMapping: channel 3 CC1 -> param %u, pitch bend -> param %u", cc1, bend);
+	p.activate();
+
+	rb::Stream timeline;
+	rb::MidiRing ring;
+	rb::MidiRing::Cursor cur;
+	bool ok = timeline.open("midi") && ring.open();
+	ring.start(cur);
+	struct Want {
+		uint64_t frame;
+		uint8_t status, d1, d2;
+	};
+	std::vector<Want> want;
+	Pacer pace(o.block / o.rate);
+	for (int k = 0; k < 200; ++k) {
+		pace.next();
+		events.clear();
+		const uint64_t f0 = timeline.header()->writePos.load();
+		auto note = [&](bool on, int32 off) {
+			Event e{};
+			e.busIndex = 0;
+			e.sampleOffset = off;
+			e.type = on ? Event::kNoteOnEvent : Event::kNoteOffEvent;
+			if (on) e.noteOn = {2, 64, 0, 0.8f, 0, -1};
+			else e.noteOff = {2, 64, 0.f, -1, 0};
+			events.addEvent(e);
+			want.push_back({f0 + uint64_t(off), uint8_t(on ? 0x92 : 0x82), 64, uint8_t(on ? 102 : 0)});
+		};
+		auto param = [&](ParamID id, int32 off, double v, Want w) {
+			int32 qi = 0, pi = 0;
+			if (IParamValueQueue* q = p.inCh.addParameterData(id, qi)) q->addPoint(off, v, pi);
+			w.frame = f0 + uint64_t(off);
+			want.push_back(w);
+		};
+		if (k == 100) note(true, 37);
+		if (k == 110) param(cc1, 50, 0.5, {0, 0xB2, 1, 64});
+		if (k == 115) param(bend, 0, 0.75, {0, 0xE2, 0, 0});
+		if (k == 130) note(false, 5);
+		p.data.numSamples = o.block;
+		p.proc->process(p.data);
+		p.inCh.clearQueue();
+		p.outCh.clearQueue();
+	}
+	// bend 0.75 * 16383 = 12287: LSB 127, MSB 95
+	want[2].d1 = 12287 & 127;
+	want[2].d2 = 12287 >> 7;
+	int got = 0, bad = 0;
+	rb::MidiEvent e;
+	while (ok && ring.peek(cur, e)) {
+		++cur.at;
+		if (got < int(want.size())) {
+			const Want& w = want[size_t(got)];
+			if (e.frame != w.frame || e.status != w.status || e.d1 != w.d1 || e.d2 != w.d2) {
+				++bad;
+				std::printf("    event %d: frame %llu status %02X %d %d, want frame %llu %02X %d %d\n", got,
+				            (unsigned long long)e.frame, e.status, e.d1, e.d2, (unsigned long long)w.frame, w.status, w.d1,
+				            w.d2);
+			}
+		}
+		++got;
+	}
+	check(ok && got == int(want.size()) && bad == 0, "%d events in the ring (want %zu), %d wrong frame or bytes", got,
+	      want.size(), bad);
+	check(timeline.header()->channels.load() == 1, "timeline stream: 1 channel");
+	p.deactivate();
+	check(streamInfo("midi").token == 0, "deactivate releases the midi stream");
+}
+
 // --- io: rackbridge I/O, 32 input pairs to Rack and 32 output pairs from Rack --------
 
 // Inputs: a different ramp on five pairs spread over buses A and B; torack01/02 must
@@ -1185,6 +1288,7 @@ int main(int argc, char** argv) {
 	if (o.only.empty() || o.only == "loop") testLoop(factory, o);
 	if (o.only.empty() || o.only == "shared") testShared(factory, o);
 	if (o.only.empty() || o.only == "io") testIO(factory, o);
+	if (o.only.empty() || o.only == "midi") testMidi(factory, o);
 	if (o.only.empty() || o.only == "sync") testSync(factory, o);
 
 	std::printf("\n%d/%d checks passed\n", g_checks - g_failed, g_checks);

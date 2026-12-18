@@ -343,6 +343,11 @@ public:
 		producerRate = prodRate_;
 		return true;
 	}
+	// The token of the producer now on the stream (0: none).
+	uint64_t producerToken() const {
+		const StreamHeader* h = stream_.header();
+		return h ? h->producerToken.load(std::memory_order_acquire) : 0;
+	}
 	bool beatStamp(BeatStamp& s) const {
 		const StreamHeader* h = stream_.header();
 		return h && readBeatStamp(h, s);

@@ -36,6 +36,12 @@
       "name": "CLOCKS",
       "description": "LINK expander: eight clock outputs at any rate (/16 to x96 per beat), phase-locked to the Link timeline",
       "tags": ["Clock generator", "Clock modulator", "Expander"]
+    },
+    {
+      "slug": "Voice",
+      "name": "VOICE",
+      "description": "One MIDI channel from Live (rackbridge MIDI plug-in) as V/OCT, gate, velocity, aftertouch, pitch bend and CCs, sample-accurate",
+      "tags": ["MIDI", "External"]
     }
   ]
 }

@@ -56,6 +56,12 @@ Modules (slug `rackbridge`):
   multiplier, so they follow tempo changes at once and stay on Live's grid; a
   divided clock lands on beats that are multiples of its length (/4 on every bar
   in 4/4). The green light shows it is next to a LINK.
+- **VOICE** (LINK family): one MIDI channel from Live's **rackbridge MIDI** plug-in as
+  CV. CHANNEL 1-16, PB RANGE 1-24 semitones, four CC outputs with selectable numbers
+  (default 1-4). Outputs V/OCT (C4 = 0 V, pitch bend included), GATE, RETRIG (1 ms),
+  VEL, AT (channel or this note's poly pressure), PB (±5 V), CC A-D (0-10 V). Mono,
+  last-note priority, legato. Every event fires on the exact frame Live gave it (see
+  "Live plugins"). One module per voice; several may share a channel.
 
 **Sync measurement in Live:** rackbridge Receive compares Live's song position
 (the ProcessContext ppq, only while the transport plays) with the beat that SEND
@@ -84,6 +90,14 @@ is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack 
   Send has this pair), receiver listening, **Sync** (what tells the Sends' audio
   blocks apart: `by order`, or a host time Live gives every plug-in alike; see
   `docs/DESIGN.md`, "Shared Live → Rack buses").
+- **rackbridge MIDI** (instrument, on a MIDI track): 16 voices, one per MIDI
+  channel. Route MIDI tracks into it on their own channel; each VOICE module in Rack
+  picks one. It sends MIDI, not CV: every note, CC, pitch bend and pressure change is
+  stamped with the frame of a one-channel timeline stream (`midi`) and the event ring
+  `midi.events`, and Rack fires it on that frame. Live puts notes on the first sample
+  at or after their grid time, so this is as exact as audio (measured: 0 to +0.98
+  samples at 120/145/172 BPM; simulator: every event within one sample of an audio
+  impulse written at the same offset). Not Live's external MIDI path, and its jitter.
 - **rackbridge I/O** (instrument, on a MIDI track, like VCV Rack 2): 4 buses each
   way in one plug-in. Inputs "to Rack A 1/2" … "to Rack D 15/16" (32 stereo pairs)
   are routing targets for other tracks and for CV Instrument / CV Tools outputs: a

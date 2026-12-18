@@ -72,6 +72,28 @@ never a whole sample late, no jitter. Rendering audio cannot do better, so event
 carried on the stream's frame timeline are as exact as audio. Not measured: CC and
 pitch bend (they reach VST3 as parameter changes via IMidiMapping), other block sizes.
 
+### MIDI to Rack (rackbridge MIDI → VOICE)
+
+Built on the measurement above. `core/include/rb/midi.hpp`: the plug-in owns a
+one-channel stream `midi` (silence, purely a timeline) and a shared ring
+`rackbridge.v1.midi.events` of 24-byte events {stream frame, producer token, MIDI
+bytes}. An event's frame is the stream's write position at block start plus its
+sample offset. Each VOICE module plays the timeline through rb::Receiver (the same
+drift loop as RECV) and, per output frame, fires every event whose frame is at or
+before the stream position it is playing (+0.5, so to the nearest frame). Events of
+another producer token (Live restarted) are dropped and the voice is reset.
+
+- Notes and poly pressure come as VST3 events; CCs, pitch bend and channel pressure
+  only as parameter changes through IMidiMapping, so the plug-in has a hidden
+  parameter per (channel, controller), 16 x 130, like JUCE plug-ins do.
+- Simulator (`core/test/test_core.cpp`, "midi events vs audio"): a Live-like producer
+  at +150 ppm writes an impulse at each event's frame; a per-sample Rack-like consumer
+  fires the events: 100/100 within one sample of their impulse, worst 0 samples.
+- `tools/rbvst3host.cpp` (`midi`): note-on/off, CC1 and pitch bend at known offsets
+  land in the ring with frame = block start + offset and the right bytes.
+- Not yet compensated: the round trip (Live → Rack → Live audio) arrives late by the
+  bridge latency on both ways, like any external synth.
+
 ### Shared Live → Rack buses
 
 A Live track is stereo, so one Send carries one pair. For a MIDI-as-audio voice

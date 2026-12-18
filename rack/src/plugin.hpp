@@ -13,6 +13,7 @@ extern Model* modelSend;
 extern Model* modelRecv;
 extern Model* modelLink;
 extern Model* modelClocks;
+extern Model* modelVoice;
 
 // LINK -> CLOCKS expander message (Rack expander buffers: one sample per hop). The
 // receiver adds (hops + 1) * beatsPerSample to `beat` to be in step with LINK.

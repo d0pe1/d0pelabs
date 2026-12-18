@@ -53,6 +53,8 @@ smtg_add_vst3plugin(rackbridge
     source/rbvst_ids.h
     source/rbvst_io.cpp
     source/rbvst_io.h
+    source/rbvst_midi.cpp
+    source/rbvst_midi.h
     source/rbvst_receive.cpp
     source/rbvst_receive.h
     source/rbvst_send.cpp

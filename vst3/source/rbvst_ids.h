@@ -10,6 +10,7 @@ namespace rbvst {
 
 static const Steinberg::FUID kReceiveUID(0xAB416DD7, 0xD4D5411C, 0xB8027C91, 0xD02B5B45);
 static const Steinberg::FUID kSendUID(0xC7132602, 0x46524D69, 0xA0202BCF, 0x1FDB9302);
+static const Steinberg::FUID kMidiUID(0xEF03ACCE, 0x90814BF5, 0x8F5BFD4D, 0x15A1834A);  // 2026-12-18
 static const Steinberg::FUID kIOUID(0xDB5C8959, 0x35BC4D01, 0xAA26DA01, 0xAF5A6E6E);  // 2026-12-18
 
 namespace receive {

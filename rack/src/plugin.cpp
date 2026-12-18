@@ -18,6 +18,7 @@ void init(Plugin* p) {
 	p->addModel(modelRecv);
 	p->addModel(modelLink);
 	p->addModel(modelClocks);
+	p->addModel(modelVoice);
 }
 
 std::string sendBusName(int bus) { return rb::busStreamName(rb::Dir::ToLive, bus); }

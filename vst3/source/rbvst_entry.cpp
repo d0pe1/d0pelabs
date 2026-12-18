@@ -4,6 +4,7 @@
 
 #include "rbvst_ids.h"
 #include "rbvst_io.h"
+#include "rbvst_midi.h"
 #include "rbvst_receive.h"
 #include "rbvst_send.h"
 
@@ -22,5 +23,9 @@ DEF_CLASS2(INLINE_UID_FROM_FUID(rbvst::kSendUID), PClassInfo::kManyInstances, kV
 // An instrument, so Live offers its extra outputs to other tracks.
 DEF_CLASS2(INLINE_UID_FROM_FUID(rbvst::kIOUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "rackbridge I/O", 0,
            "Instrument|Tools", RBVST_VERSION, kVstVersionString, rbvst::IO::createInstance)
+
+// MIDI to Rack's VOICE modules; an instrument so MIDI tracks can route into it per channel.
+DEF_CLASS2(INLINE_UID_FROM_FUID(rbvst::kMidiUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "rackbridge MIDI",
+           0, "Instrument|Tools", RBVST_VERSION, kVstVersionString, rbvst::Midi::createInstance)
 
 END_FACTORY

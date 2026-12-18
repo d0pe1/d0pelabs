@@ -8,6 +8,7 @@
 // survives the bridge (THD+N in 100 ms windows, pitch error and wobble).
 
 #include <rb/clock.hpp>
+#include <rb/midi.hpp>
 #include <rb/receiver.hpp>
 #include <rb/sync.hpp>
 
@@ -572,6 +573,116 @@ bool runSyncNoLink() {
 	return ok;
 }
 
+// rb::MidiVoice: channel filter, last-note priority with legato return, pitch bend in
+// V/OCT, velocity, aftertouch, CC by number, all-notes-off.
+bool runMidiVoice() {
+	rb::MidiVoice v;
+	v.channel = 2;
+	v.ccNum[0] = 74;
+	auto ev = [](uint8_t s, int a, int b) { return rb::MidiEvent{0, 0, s, uint8_t(a), uint8_t(b), 0, 0}; };
+	bool ok = true;
+	auto expect = [&](bool c, const char* what) {
+		if (!c) std::printf("     MidiVoice: %s\n", what);
+		ok = ok && c;
+	};
+	expect(!v.apply(ev(0x90, 60, 100)) && !v.gate(), "other channel ignored");
+	expect(v.apply(ev(0x92, 72, 127)) && v.gate() && std::fabs(v.voct() - 1.f) < 1e-6f, "note 72 -> +1 V, gate");
+	expect(std::fabs(v.velocity() - 10.f) < 1e-4f, "velocity 127 -> 10 V");
+	expect(v.apply(ev(0x92, 67, 64)) && std::fabs(v.voct() - 7 / 12.f) < 1e-6f, "second note takes over");
+	expect(!v.apply(ev(0x82, 67, 0)) && v.gate() && std::fabs(v.voct() - 1.f) < 1e-6f, "release: legato back to 72");
+	v.apply(ev(0xE2, 0, 127));  // bend 16256 -> +0.984
+	expect(std::fabs(v.voct() - (1.f + (16256 - 8192) / 8192.f * 2 / 12.f)) < 1e-5f, "pitch bend +2 st range in V/OCT");
+	v.apply(ev(0xB2, 74, 127));
+	expect(std::fabs(v.cc(0) - 10.f) < 1e-4f, "CC 74 on output A");
+	v.apply(ev(0xD2, 64, 0));
+	expect(std::fabs(v.aftertouch() - 64 / 127.f * 10.f) < 1e-4f, "channel pressure");
+	v.apply(ev(0x92, 70, 0));  // note-on velocity 0 = off (not held: no change)
+	expect(v.gate(), "velocity-0 note-on of a note not held leaves 72");
+	v.apply(ev(0xB2, 123, 0));
+	expect(!v.gate(), "all notes off");
+	std::printf("%-4s %-31s legato, bend, CC, pressure, all-notes-off\n", ok ? "ok" : "FAIL", "midi voice");
+	return ok;
+}
+
+// MIDI events on the stream timeline (rb/midi.hpp): Live-like producer (128-frame
+// blocks, +150 ppm) writes an impulse on channel 0 at each event's frame and pushes
+// the event stamped with that frame; Rack-like consumer (per-sample, 256 bursts)
+// fires each event at the first output frame whose stream position reaches it. After
+// the drift loop settles, every event must fire within 1 sample of its impulse.
+bool runMidiTiming() {
+	const std::string name = "test." + std::to_string(getpid()) + ".midi";
+	rb::Sender tx;
+	rb::Receiver rx;
+	rb::MidiRing ring;
+	const double pRate = 48000, pTrue = pRate * (1 + 150e-6), cRate = 48000;
+	const int64_t t0 = 1'000'000'000;
+	auto ns = [&](double t) { return t0 + int64_t(t * 1e9); };
+	if (tx.open(name, 2, pRate, ns(0)) != rb::Sender::Status::Ok || !rx.open(name) ||
+	    !ring.open(name + ".events")) {
+		std::printf("FAIL midi timing: cannot open\n");
+		return false;
+	}
+	rx.setMarginMs(1.5);
+	rb::MidiRing::Cursor cur;
+	ring.start(cur);
+	std::mt19937 rng(77);
+	const int pB = 128, cB = 256;
+	std::vector<float> l(pB), r(pB, 0.f);
+	int64_t pk = 0, ck = 0, cFrame = 0;
+	uint64_t nextEvent = 9600;  // producer frame of the next event (every ~0.2 s, random offset)
+	std::vector<int64_t> fired, peaks;
+	float prev2 = 0, prev1 = 0;
+	const double secs = 30, settle = 10;
+	for (;;) {
+		const double tp = double(pk) * pB / pTrue, tc = double(ck) * cB / cRate;
+		if (std::min(tp, tc) > secs) break;
+		if (tp <= tc) {
+			const uint64_t f0 = tx.nextFrame();
+			std::fill(l.begin(), l.end(), 0.f);
+			while (nextEvent < f0 + pB) {
+				l[size_t(nextEvent - f0)] = 1.f;
+				rb::MidiEvent e{nextEvent, tx.token(), 0x90, 60, 100, 0, 0};
+				ring.push(e);
+				nextEvent += 9600 + std::uniform_int_distribution<int>(0, 127)(rng);
+			}
+			const float* in[2] = {l.data(), r.data()};
+			tx.write(in, 2, pB, ns(tp));
+			++pk;
+		} else {
+			const int64_t now = ns(tc);
+			for (int i = 0; i < cB; ++i, ++cFrame) {
+				float a = 0, b = 0;
+				float* out[2] = {&a, &b};
+				rx.process(out, 2, 1, cRate, now + i * 300);
+				double pos, rate;
+				if (rx.blockSource(pos, rate)) {
+					rb::MidiEvent e;
+					while (ring.peek(cur, e) && double(e.frame) <= pos + 0.5) {
+						if (e.token == rx.producerToken() && tc > settle) fired.push_back(cFrame);
+						++cur.at;
+					}
+				}
+				// impulse peak: the previous sample is a local maximum above 0.5
+				if (tc > settle && prev1 > 0.5f && prev1 >= prev2 && prev1 > a) peaks.push_back(cFrame - 1);
+				prev2 = prev1;
+				prev1 = a;
+			}
+			++ck;
+		}
+	}
+	int matched = 0, worst = 0;
+	for (int64_t f : fired) {
+		int best = 1 << 30;
+		for (int64_t q : peaks) best = std::min<int>(best, int(std::llabs(q - f)));
+		if (best <= 1) ++matched;
+		worst = std::max(worst, best);
+	}
+	const bool ok = fired.size() > 90 && matched == int(fired.size()) && peaks.size() >= fired.size();
+	std::printf("%-4s %-31s %zu events, %d within 1 sample of their audio impulse, worst %d samples\n",
+	            ok ? "ok" : "FAIL", "midi events vs audio, +150 ppm", fired.size(), matched, worst);
+	return ok;
+}
+
 // rb::ClockEdge: a 145 BPM beat line at 48 kHz; counts rising edges between two beats.
 // `runFrom`: the beat at which the clock first sees run (a late start announcement);
 // `jumpAt`/`jumpTo`: the beat moves to `jumpTo` once it passes `jumpAt`;
@@ -714,6 +825,10 @@ int main() {
 	if (!runSyncNoLink()) ++failed;
 	++i;
 	if (!runClockEdge()) ++failed;
+	++i;
+	if (!runMidiTiming()) ++failed;
+	++i;
+	if (!runMidiVoice()) ++failed;
 	std::printf("%d/%d scenarios passed\n", i - failed, i);
 	return failed ? 1 : 0;
 }
