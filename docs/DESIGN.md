@@ -51,6 +51,27 @@ machinery. Tested in `tools/rbvst3host.cpp` (`io`): five input pairs over two bu
 sample for sample, and 16 channels of tolive03 on the outputs. The shared-bus Send
 below stays for single tracks.
 
+### How exactly Live places MIDI inside a block (measured 2026-12-18)
+
+Question: can MIDI travel to Rack as events stamped with the stream frame (Rack builds
+the CV) instead of as audio CV, without inheriting the jitter of Live's external MIDI
+path (Ableton's MIDI fact sheet: mostly ±1 ms, outliers to ±5-6 ms)? That depends on
+the sample offsets Live gives a plug-in's note events. `rackbridge Timing Probe`
+(`vst3/source/rbvst_timingprobe.cpp`) logged each note-on's distance from the nearest
+1/16 of Live's own song position; Live 12.4.17, 48 kHz, 128-sample blocks, a looping
+clip of 1/16 notes:
+
+| Tempo | Notes | Error vs the exact grid point |
+| --- | --- | --- |
+| 120 BPM | 202 | 0.000 samples, all (the grid falls on whole samples) |
+| 145 BPM | 229 | +0.000 .. +0.966 samples |
+| 172 BPM | 269 | +0.000 .. +0.977 samples (median +0.51, max 0.02 ms) |
+
+Live puts every note on the first sample at or after its grid time: never early,
+never a whole sample late, no jitter. Rendering audio cannot do better, so events
+carried on the stream's frame timeline are as exact as audio. Not measured: CC and
+pitch bend (they reach VST3 as parameter changes via IMidiMapping), other block sizes.
+
 ### Shared Live → Rack buses
 
 A Live track is stereo, so one Send carries one pair. For a MIDI-as-audio voice
