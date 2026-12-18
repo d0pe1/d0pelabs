@@ -182,6 +182,13 @@ public:
 	// After rx.process*() for this block, on the audio thread, while `rx` is open.
 	// `hostValid`: transport playing, with a valid tempo and musical position.
 	void process(Receiver& rx, bool hostValid, double ppq, double tempo, int64_t now) {
+		double pos = 0, rate = 0;
+		const bool have = rx.blockSource(pos, rate);
+		process(rx, hostValid && have, ppq, tempo, pos, rate, now);
+	}
+	// The same, with the block's source position taken by the caller (a host that
+	// splits a block into several process calls needs the first call's position).
+	void process(Receiver& rx, bool valid, double ppq, double tempo, double pos, double rate, int64_t now) {
 		BeatStamp st;
 		if (!rx.beatStamp(st) || !st.valid || !(st.tempo > 0) || !(st.quantum > 0)) {
 			nStamps_ = 0;  // no Link timing on the producer side
@@ -190,8 +197,7 @@ public:
 			stampHead_ = (stampHead_ + 1) % kStamps;
 			nStamps_ = std::min(nStamps_ + 1, kStamps);
 		}
-		double pos, rate;
-		if (!hostValid || !(tempo > 0) || !nStamps_ || !rx.blockSource(pos, rate) || !(rate > 0)) return;
+		if (!valid || !(tempo > 0) || !nStamps_ || !(rate > 0)) return;
 		// The newest stamp at or before the frame heard (exact across a tempo change).
 		const BeatStamp* s = nullptr;
 		for (int i = 1; i <= nStamps_; ++i) {

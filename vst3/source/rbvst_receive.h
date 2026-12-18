@@ -5,6 +5,7 @@
 #include "public.sdk/source/vst/vstsinglecomponenteffect.h"
 
 #include <rb/receiver.hpp>
+#include <rb/sync.hpp>
 
 #include <vector>
 
@@ -42,11 +43,15 @@ private:
 	void applySettings(bool force);
 	void workerTick();
 	void publishOutputs(IParameterChanges* out, int32 frames);
+	void measure(const ProcessContext* ctx, bool havePos, double pos, double rate, int64_t now);
 
 	rb::Receiver rx_;
+	rb::LatenessMeter meter_;  // audio thread (latest() from any)
 	StreamGuard guard_;
 	Worker worker_;
 	std::atomic<double> in_[receive::kNumIn];
+
+	std::atomic<int> openGen_{0};  // bumped by every (re)open: the meter starts over
 
 	// worker-owned (and setActive's, while the worker is stopped)
 	int openBus_ = 0;
@@ -59,7 +64,8 @@ private:
 	double appliedMargin_ = -1;
 	int appliedAuto_ = -1;
 	int64_t sinceOutput_ = 0;
-	double sent_[4] = {-1, -1, -1, -1};
+	int meterGen_ = -1;
+	double sent_[5] = {-1, -1, -1, -1, -1};
 };
 
 }  // namespace rbvst

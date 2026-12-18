@@ -24,6 +24,7 @@ enum : Steinberg::Vst::ParamID {
 	kDrift,
 	kUnderruns,
 	kStatus,
+	kLateness,  // sync: how late the producer's beat is heard against the host's grid
 };
 enum Status { kNoProducer = 0, kAcquiring = 1, kLocked = 2 };
 }  // namespace receive

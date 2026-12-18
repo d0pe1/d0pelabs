@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "rbvst_receive.h"
 
+#include "pluginterfaces/vst/ivstprocesscontext.h"
+
 namespace rbvst {
 
 using namespace receive;
@@ -10,6 +12,7 @@ namespace {
 
 constexpr double kMarginMin = 0.5, kMarginMax = 20.0, kMarginDefault = 1.5;
 constexpr double kLatencyMax = 500.0, kDriftMax = 10000.0, kUnderrunsMax = 1e6;
+constexpr double kLatenessMax = 250.0;  // the minimum means "no measurement"
 
 void textPair(double v, char* b, size_t n) { std::snprintf(b, n, "%d/%d", 2 * int(v) - 1, 2 * int(v)); }
 bool parsePair(const char* s, double& v) {
@@ -27,6 +30,10 @@ bool parseMix(const char* s, double& v) {
 	if (std::strstr(s, "add")) return v = 1, true;
 	if (std::strstr(s, "rep")) return v = 0, true;
 	return firstNumber(s, v);
+}
+void textLateness(double v, char* b, size_t n) {
+	if (v <= -kLatenessMax) std::snprintf(b, n, "n/a");
+	else std::snprintf(b, n, "%+.2f ms", v);
 }
 void textStatus(double v, char* b, size_t n) {
 	static const char* names[] = {"no producer", "acquiring", "locked"};
@@ -69,6 +76,8 @@ tresult PLUGIN_API Receive::initialize(FUnknown* context) {
 	    new FormatParameter(STR16("Underruns"), kUnderruns, nullptr, 0, kUnderrunsMax, 0, 0, ro, textCount));
 	parameters.addParameter(new FormatParameter(STR16("Status"), kStatus, nullptr, 0, 2, 0, 2,
 	                                            ro | ParameterInfo::kIsList, textStatus));
+	parameters.addParameter(new FormatParameter(STR16("Lateness"), kLateness, STR16("ms"), -kLatenessMax,
+	                                            kLatenessMax, -kLatenessMax, 0, ro, textLateness));
 	return kResultOk;
 }
 
@@ -103,6 +112,7 @@ tresult PLUGIN_API Receive::setActive(TBool state) {
 			for (auto& s : scratch_) s.assign(1024, 0.f);
 		openBus_ = bus();
 		rxOpen_ = rx_.open(busStream(openBus_));
+		openGen_.fetch_add(1, std::memory_order_relaxed);
 		lastTryNs_ = rb::nowNs();
 		applySettings(true);
 		worker_.start([this] { workerTick(); }, 20);
@@ -121,6 +131,7 @@ void Receive::workerTick() {
 	if (want == openBus_ && (rxOpen_ || now - lastTryNs_ < 1'000'000'000)) return;
 	guard_.lock();
 	rxOpen_ = rx_.open(busStream(want));
+	openGen_.fetch_add(1, std::memory_order_relaxed);
 	guard_.unlock();
 	openBus_ = want;
 	lastTryNs_ = now;
@@ -154,11 +165,15 @@ tresult PLUGIN_API Receive::process(ProcessData& data) {
 		const uint32_t first = uint32_t(2 * (stepFromNorm(in_[kPair].load(), 7, 1) - 1));
 		const int32 chunk = int32(scratch_[0].size());
 		const bool entered = guard_.tryEnter();
+		const int64_t now = rb::nowNs();
+		bool havePos = false;  // the block's first frame played stream audio
+		double pos = 0, rate = 0;
 		for (int32 done = 0; done < frames;) {
 			const int32 n = std::min(frames - done, chunk);
 			float* sp[2] = {scratch_[0].data(), scratch_[1].data()};
 			if (entered) {
-				rx_.processChannels(sp, first, 2, uint32_t(n), sampleRate_);
+				rx_.processChannels(sp, first, 2, uint32_t(n), sampleRate_, now);
+				if (done == 0) havePos = rx_.blockSource(pos, rate);
 			} else {
 				std::fill_n(sp[0], n, 0.f);  // the worker is reopening the stream
 				std::fill_n(sp[1], n, 0.f);
@@ -179,11 +194,29 @@ tresult PLUGIN_API Receive::process(ProcessData& data) {
 			}
 			done += n;
 		}
-		if (entered) guard_.leave();
+		if (entered) {
+			measure(data.processContext, havePos, pos, rate, now);
+			guard_.leave();
+		}
 		ob.silenceFlags = 0;
 	}
 	publishOutputs(data.outputParameterChanges, std::max<int32>(frames, 0));
 	return kResultOk;
+}
+
+// Sync measurement (audio thread, inside the stream guard). Only while the host is
+// playing with a valid tempo and musical position: then the ppq at block start is
+// the grid position at which this block's first sample is heard (the plug-in reports
+// 0 latency), and the producer's stamp says which beat it played at that frame.
+void Receive::measure(const ProcessContext* ctx, bool havePos, double pos, double rate, int64_t now) {
+	const int gen = openGen_.load(std::memory_order_relaxed);
+	if (gen != meterGen_) {
+		meterGen_ = gen;
+		meter_.reset();
+	}
+	constexpr uint32 kNeed = ProcessContext::kPlaying | ProcessContext::kTempoValid | ProcessContext::kProjectTimeMusicValid;
+	const bool host = ctx && (ctx->state & kNeed) == kNeed && ctx->tempo > 0;
+	meter_.process(rx_, host && havePos, host ? ctx->projectTimeMusic : 0.0, host ? ctx->tempo : 0.0, pos, rate, now);
 }
 
 // Read-only parameters for the host's generic view, about 20 times a second.
@@ -195,14 +228,17 @@ void Receive::publishOutputs(IParameterChanges* out, int32 frames) {
 	const double statusNorm = status / 2.0;
 	if (sinceOutput_ < int64_t(sampleRate_ * 0.05) && statusNorm == sent_[3]) return;
 	sinceOutput_ = 0;
-	const double v[4] = {
+	double late = 0;
+	const bool lateOk = meter_.latest(late, rb::nowNs());
+	const double v[5] = {
 	    std::clamp(s.latencyMs / kLatencyMax, 0.0, 1.0),
 	    std::clamp((s.ppm + kDriftMax) / (2 * kDriftMax), 0.0, 1.0),
 	    std::clamp(double(s.underruns) / kUnderrunsMax, 0.0, 1.0),
 	    statusNorm,
+	    lateOk ? std::clamp((late + kLatenessMax) / (2 * kLatenessMax), 1e-6, 1.0) : 0.0,
 	};
-	const ParamID ids[4] = {kLatency, kDrift, kUnderruns, kStatus};
-	for (int i = 0; i < 4; ++i) {
+	const ParamID ids[5] = {kLatency, kDrift, kUnderruns, kStatus, kLateness};
+	for (int i = 0; i < 5; ++i) {
 		if (v[i] == sent_[i]) continue;
 		sendOutputParam(out, ids[i], v[i]);
 		sent_[i] = v[i];
