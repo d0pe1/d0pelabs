@@ -38,7 +38,23 @@ Modules (slug `rackbridge`):
 - **LINK**: Ableton Link clock. Outputs CLOCK (50 % gate at 1-48 PPQN), RESET
   (1 ms at each bar start), RUN, BEAT and BAR phase ramps (0-10 V), BPM
   (1 V/oct, 0 V = 120 BPM). Inputs BPM (same scale; sets the session tempo while
-  connected), START, STOP. OFFSET (±50 ms) shifts everything by the output latency.
+  connected), START, STOP. OFFSET (±50 ms) shifts everything earlier by the output
+  latency, by hand. **AUTO** (on by default) adds a learned offset on top: a
+  rackbridge Receive in Live measures how late Rack's beat is heard against Live's
+  grid, and LINK slowly integrates that lateness to zero (at most 2 ms/s, never a
+  jump, 0-100 ms). The screen's fourth line and the context menu show the auto
+  offset and the measured lateness. The learned value is saved with the patch.
+  Needs Link on with Live as a peer, a SEND whose bus a Receive in Live plays, and
+  Live's transport running. The first LINK module in a patch drives it.
+
+**Sync measurement in Live:** rackbridge Receive compares Live's song position
+(the ProcessContext ppq, only while the transport plays) with the beat that SEND
+stamped into the stream for the frame it is playing. It writes the median of the
+last second back to the stream for LINK, and shows it as the read-only **Lateness**
+parameter (`n/a` when there is nothing to measure). Receive still reports 0 latency
+to Live, so Live's delay compensation never changes. `rbprobe stat <bus>` prints the
+stamp and the lateness. How it works and how well: `docs/DESIGN.md`, "Sync
+compensation".
 
 **Levels:** the stream carries floats where ±1.0 is the DAW's full scale. Rack audio
 is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack is

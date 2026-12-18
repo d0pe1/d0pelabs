@@ -100,6 +100,133 @@ sync is optional in Link).
 - Clock and reset edges only count forward, so a small step back of the timeline
   cannot fire a tick twice; a step back of more than a quarter beat (relocation)
   re-arms them.
+- The host-time line is `rb::HostLine` and the frame → host time → beat mapping is
+  `rb::BeatMap` (`core/include/rb/sync.hpp`), over Rack's engine frame count. Between
+  two session captures it is "beat `refBeat` at host time `refUs`" plus the tempo,
+  which is exact because Link's `beatAtTime` is linear in time for one captured
+  session state. SEND stamps with the same map (next section).
+
+## Sync compensation (AUTO offset)
+
+Live is the Link tempo master and LINK follows it, but Rack is heard in Live through
+Receive, so it sounds late: the receive buffer (≈ 4-25 ms, depending on the block
+sizes) plus Live's own output path. OFFSET used to be set by ear. Now it is measured
+and integrated away.
+
+1. **Beat stamp (Rack → Live).** The first LINK module that runs owns the timeline:
+   it publishes its `BeatMap` (effective offset included) through a seqlock
+   (`rack/src/timeline.cpp`). Every 32nd frame, SEND writes a stamp into its stream
+   header: {stream frame index, the beat LINK's map gives for this engine frame,
+   tempo, quantum, valid}. The stamp therefore says which musical position Rack's
+   sequencers play at that frame. It is invalid with no LINK module, with Link off,
+   or with no peer (then Rack's beat has nothing to do with Live's).
+2. **Measurement (Receive, in Live).** Only in blocks where the ProcessContext has
+   `kPlaying`, `kTempoValid` and `kProjectTimeMusicValid`. The source frame that the
+   block's first output sample plays is the resampler's read position (the sinc
+   kernel is centred on it). The meter keeps the last 64 stamps and extrapolates
+   from the newest stamp at or before that frame, which stays exact across a tempo
+   change: `rackBeat = beat + (pos − frame) / rate · tempo / 60`. Then
+   `lateness = wrap(ppq − rackBeat, quantum) · 60000 / hostTempo`, wrapped to
+   ±quantum/2. The median over 1 s (one sample per block) goes back into the
+   header every 50 ms once the window spans 0.25 s; a gap of 0.25 s restarts the
+   window. Receive also shows it as a read-only **Lateness** parameter ("n/a"
+   without a measurement younger than 2 s).
+3. **AUTO offset (LINK).** SEND's worker reads the lateness from its stream; LINK's
+   worker takes the freshest one younger than 2 s across all buses. Effective
+   offset = manual OFFSET + auto term. The auto term (`rb::AutoOffset`) integrates
+   toward lateness → 0: rate = 0.6/s × lateness, limited to 2 ms/s, ignored inside a
+   0.3 ms deadband, clamped to 0..100 ms. It is updated per sample, so the beat
+   moves by at most 0.2 % in tempo terms and never steps; the forward-only edge
+   logic stays as it was. Turning AUTO off (or "Reset learned auto offset") ramps
+   the applied term at 10 ms/s; the integrator runs only while the applied term
+   equals the learned one. The learned value is saved in the patch
+   (`autoOffsetMs`), so a reload starts there. Other LINK modules follow the owning
+   module's auto term.
+
+**The assumption.** For a plug-in that reports 0 latency, Live's ppq at block start
+(`projectTimeMusic`) is the grid position at which that block's first sample is
+heard at the main output. Live applies its output-latency compensation to Link and
+to the song position, and a 0-latency plug-in gets no PDC shift. If this is wrong
+by X ms, AUTO converges to an offset X ms off. Only a real Live run can confirm it
+(record Rack's clock and a Live click together, compare). Receive and Send keep
+reporting 0 latency; nothing here changes Live's delay compensation. Also assumed:
+Rack's quantum (BAR) equals Live's, because the wrap is by the stamp's quantum. With
+several Receives on one bus, the last writer wins; they hear the same stream, so they
+measure the same value unless they sit behind different track delays.
+
+### Header evolution
+
+The sync fields go into what version 1 left as padding, behind feature bits. The
+version and the name `rackbridge.v1.*` stay the same:
+
+| Offset | Field | Writer |
+| --- | --- | --- |
+| 0-15 | magic, version, capacity, maxChannels (unchanged) | creator |
+| 16 | `features`: bit 0 beat stamps, bit 1 lateness | producer / consumer (`fetch_or`) |
+| 20 | `stampSeq` (seqlock: odd while writing) | producer |
+| 24 / 32 / 40 / 48 | `stampFrame` u64, `stampBeat`, `stampTempo`, `stampQuantum` (double) | producer |
+| 56 | `stampValid` u32 | producer |
+| 64-127 | producer line (unchanged) | producer |
+| 128 | `consumerNs` (unchanged) | consumers |
+| 136 | `lateness` u64: high 32 bits the consumer's clock in ms (0 = never), low 32 a float in ms | consumers |
+
+Why not a version bump: a mapping lives as long as any process holds it. With a bump,
+an updated Rack and a Live still running the old Receive (or the other way round)
+would refuse each other's buses, and audio would stop. With padding:
+
+- An old reader never reads the padding, so it cannot misread a new header.
+- An old writer never writes it. Mappings are created zero-filled, so a new reader
+  sees no feature bit and no stamp.
+- A stale stamp, left by a new producer and then followed by an old one on the same
+  name, is caught: `Sender::open` and `close` clear it, and the meter ignores stamps
+  more than 0.5 s away from the frame it plays.
+
+The lateness is one 64-bit word, so several receivers can write it without a lock.
+The stamp has one writer and a seqlock. A writer that dies mid-write leaves the
+counter odd: readers give up for that read, and the next write recovers.
+
+### Measured (2026-12-18)
+
+Simulator (`core/test/test_core.cpp`, virtual clocks, Link timeline as formulas, no
+networking). The host output delay D is calibrated so the total lateness before
+compensation is 5, 12 or 30 ms. Truth is decoded from the audio (a 0.5 Hz sin/cos
+pair gives the source frame heard), against the beat LINK actually output for that
+frame. AUTO is switched on at 6 s.
+
+| Case (Rack/Live blocks) | D | Truth before | Measured error | Converged (\|lateness\| < 0.5 ms) | Overshoot | Max slew | End |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 ms, 64/64 | 2.43 ms | 4.99 ms | +0.000 ms | 2.9 s | 0.00 ms | 2.00 ms/s | auto 4.82 ms, lateness +0.18 ms |
+| 12 ms, 256/128, +200 ppm | 7.08 ms | 12.00 ms | −0.001 ms | 6.4 s | 0.00 ms | 2.00 ms/s | auto 11.83 ms, +0.17 ms |
+| 30 ms, 64/512, 0.3 ms jitter | 17.20 ms | 29.99 ms | −0.001 ms | 15.4 s | 0.00 ms | 2.00 ms/s | auto 29.84 ms, +0.16 ms |
+| 12 ms, tempo 145 → 97.5 at 28 s, stop 34 s, start 37 s | 7.07 ms | 11.97 ms | −0.002 ms | 6.4 s | 0.00 ms | 2.00 ms/s | auto 11.83 ms, +0.17 ms |
+
+In the last case the auto term did not move after the tempo change or the restart
+(0.00 ms), and \|lateness\| stayed ≤ 0.19 ms once the meter's window had refilled.
+For about 10 ms after the tempo change, Rack is heard playing what it computed before
+it knew of the change (up to 7.1 ms early). That follows from any look-ahead and is
+not the loop's doing; the median ignores it. The residual of ≈ 0.17 ms is the 0.3 ms
+deadband at work.
+
+VST3 Receive, real time (`rbvst3host --only sync`, 128-frame host blocks at 48 kHz).
+`rbprobe send 10 --stamp-bpm 145` is the stamping producer (256-frame blocks, a
+Link-free timeline). The host feeds ProcessContext from the same timeline with an
+output delay D. Truth is the click times heard at the output plus D:
+
+| Phase | Truth (clicks) | Published | Error |
+| --- | --- | --- | --- |
+| D 12 ms | 16.855 ms | 16.853 ms | 0.002 ms |
+| D 30 ms | 34.835 ms | 34.834 ms | 0.001 ms |
+| stopped 3 s | (none) | header value 3.0 s old, so LINK ignores it; parameter `n/a` | |
+| restarted, D 5 ms, song position 2 bars off | 9.817 ms | 9.817 ms | 0.000 ms |
+
+Truth − D ≈ 4.8 ms is the receive path, measured from where Receive plays rather than
+from its average buffer fill. The full run of `rbvst3host` passes 76/76: the 60
+earlier checks plus 16 sync checks. The SDK validator passes 94/0.
+
+Not verified: the Live ppq assumption above, and the closed loop in Rack itself.
+The LINK/SEND plumbing builds and runs the same `HostLine` / `BeatMap` /
+`AutoOffset` code as the simulator, but no Rack + Live run has happened, because
+that would join the production Link session.
 
 ## Rack plugin threading
 
