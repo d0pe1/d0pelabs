@@ -275,7 +275,12 @@ struct LinkModule : Module, Serviced {
 		}
 		double barPhase = std::fmod(beat, q);
 		if (barPhase < 0) barPhase += q;
-		const bool run = sync ? st.isPlaying() : true;
+		// Start/stop take effect at Link's scheduled time, not when announced: Live with
+		// launch quantization announces "playing" at once but starts at the next bar
+		// (the yellow bar in Live's position display). hostUs is this frame's (offset)
+		// time, so the clock starts exactly when Live's playback does.
+		const bool scheduled = double(st.timeForIsPlaying().count()) <= hostUs;
+		const bool run = sync ? (st.isPlaying() == scheduled) : true;
 
 		// Clock ticks: rb::ClockEdge (forward only, late-start catch-up; core/include/rb/clock.hpp).
 		// Bars count forward only too: a small step back of the beat (a peer nudging the
@@ -319,7 +324,7 @@ struct LinkModule : Module, Serviced {
 			divCounter = 0;
 			uiTempo.store(tempo, std::memory_order_relaxed);
 			uiBeatInBar.store(int(std::floor(barPhase)) + 1, std::memory_order_relaxed);
-			uiPlaying.store(st.isPlaying(), std::memory_order_relaxed);
+			uiPlaying.store(run, std::memory_order_relaxed);
 			linkOn = link.isEnabled();
 			peers = link.numPeers();
 			lights[ENABLED_LIGHT].setBrightness(linkOn);
@@ -351,7 +356,10 @@ struct LinkModule : Module, Serviced {
 	json_t* dataToJson() override {
 		json_t* root = json_object();
 		const double pending = loadLearned.load();  // loaded but not yet picked up by process()
-		json_object_set_new(root, "autoOffsetMs", json_real(pending >= 0 ? pending : uiLearned.load()));
+		// Rounded to 0.01 ms: the learned value creeps while Live plays, and a full-precision
+		// float made the patch look changed all the time (and broke rack-mcp's fingerprints).
+		const double ms = pending >= 0 ? pending : uiLearned.load();
+		json_object_set_new(root, "autoOffsetMs", json_real(std::round(ms * 100.0) / 100.0));
 		return root;
 	}
 
