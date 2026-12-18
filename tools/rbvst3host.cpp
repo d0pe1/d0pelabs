@@ -66,6 +66,9 @@ namespace {
 namespace rx {
 enum : ParamID { kBus = 0, kPair, kMargin, kAuto, kMix, kLatency = 100, kDrift, kUnderruns, kStatus, kLateness };
 }
+namespace io_ {
+enum : ParamID { kToRackBus = 0, kFromRackBus, kMargin, kAuto };
+}
 namespace tx {
 enum : ParamID { kBus = 0, kThru, kPair, kStatus = 100, kListening, kSync };
 }
@@ -786,6 +789,106 @@ void testSend(const VST3::Hosting::PluginFactory& f, const Opts& o) {
 	      p.text(tx::kThru, 1.0).c_str(), p.text(tx::kStatus, 2 / 4.0).c_str(), p.text(tx::kListening, 1.0).c_str());
 }
 
+// --- io: rackbridge I/O, 32 input pairs to Rack and 32 output pairs from Rack --------
+
+// Inputs: a different ramp on five pairs spread over buses A and B; torack01/02 must
+// carry each on the right channel, sample for sample. Outputs: an in-process producer
+// on tolive03 with a channel-coded DC level and FROM RACK set to bus 03; outputs
+// A 1/2 .. A 15/16 must show it once the receiver has locked, bus C's stay silent.
+void testIO(const VST3::Hosting::PluginFactory& f, const Opts& o) {
+	std::printf("\n== rackbridge I/O: inputs to torack01/02, outputs from tolive03 ==\n");
+	Plug p;
+	if (!p.create(f, "rackbridge I/O")) {
+		check(false, "create rackbridge I/O");
+		return;
+	}
+	const int32 nb = p.comp->getBusCount(kAudio, kInput), no = p.comp->getBusCount(kAudio, kOutput);
+	check(nb == 32 && no == 32 && p.comp->getBusCount(kEvent, kInput) == 1, "32 input pairs, 32 output pairs, MIDI in");
+	BusInfo bi{};
+	p.comp->getBusInfo(kAudio, kInput, 9, bi);
+	std::string name9 = ascii(bi.name);
+	check(name9 == "to Rack B 3/4", "input 10 is named \"%s\"", name9.c_str());
+	std::vector<SpeakerArrangement> st(32, SpeakerArr::kStereo);
+	check(p.proc->setBusArrangements(st.data(), 32, st.data(), 32) == kResultOk, "all-stereo arrangement accepted");
+	ProcessSetup setup{kRealtime, kSample32, o.block, o.rate};
+	p.proc->setupProcessing(setup);
+	for (int32 i = 0; i < 32; ++i) {
+		p.comp->activateBus(kAudio, kInput, i, true);
+		p.comp->activateBus(kAudio, kOutput, i, true);
+	}
+	p.data.prepare(*p.comp, o.block, kSample32);
+	p.data.processContext = &p.ctx;
+	p.data.inputParameterChanges = &p.inCh;
+	p.data.outputParameterChanges = &p.outCh;
+	p.activate();
+	p.setParam(io_::kFromRackBus, 2 / 12.0);  // A = bus 03
+
+	rb::Sender rack;  // plays Rack's SEND on tolive03
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	const struct { int in, ch; } used[5] = {{0, 0}, {1, 3}, {3, 6}, {8, 0}, {15, 15}};  // input pair, channel in its bus
+	int64_t frame = 0;
+	std::vector<float> lvl(16);
+	for (int c = 0; c < 16; ++c) lvl[size_t(c)] = 0.01f * float(c + 1);
+	Pacer pace(o.block / o.rate);
+	double outErr = 0;
+	bool outSeen = false, aSilent = true;
+	for (int k = 0; k < int(4.0 * o.rate / o.block); ++k) {
+		pace.next();
+		if (k == 2) rack.open("tolive03", 16, o.rate);
+		if (rack.status() == rb::Sender::Status::Ok) {
+			for (int i = 0; i < o.block; ++i) rack.writeFrame(lvl.data());
+		}
+		for (int32 i = 0; i < 32; ++i)
+			for (int c = 0; c < 2; ++c) std::fill_n(p.data.inputs[i].channelBuffers32[c], o.block, 0.f);
+		for (const auto& u : used)
+			for (int i = 0; i < o.block; ++i)
+				p.data.inputs[u.in].channelBuffers32[u.ch % 2][i] = float((frame + i) % 1000) * 1e-3f + 0.001f * float(u.in);
+		p.data.numSamples = o.block;
+		p.proc->process(p.data);
+		frame += o.block;
+		if (k > int(3.0 * o.rate / o.block)) {  // locked by now
+			for (int pr = 0; pr < 8; ++pr)
+				for (int c = 0; c < 2; ++c) {
+					const float v = p.data.outputs[pr].channelBuffers32[c][o.block / 2];
+					outErr = std::max(outErr, double(std::fabs(v - lvl[size_t(2 * pr + c)])));
+					outSeen = true;
+					if (p.data.outputs[16 + pr].channelBuffers32[c][o.block / 2] != 0.f) aSilent = false;
+				}
+		}
+		p.inCh.clearQueue();
+		p.outCh.clearQueue();
+	}
+	check(outSeen && outErr < 1e-4 && aSilent,
+	      "FROM RACK = bus 03: outputs A 1/2..15/16 carry tolive03 channels 1-16 (max error %.2g), C (bus 05) silent",
+	      outErr);
+
+	// The last block of each input bus, read back from the stream.
+	int bad = 0;
+	for (int b = 0; b < 2; ++b) {
+		rb::Stream s;
+		if (!s.open(b == 0 ? "torack01" : "torack02")) {
+			++bad;
+			continue;
+		}
+		const uint64_t w = s.header()->writePos.load();
+		const int64_t f0 = frame - o.block;
+		for (int i = 0; i < o.block; ++i) {
+			const float* fr = s.data() + size_t((w - uint64_t(o.block) + uint64_t(i)) & rb::kMask) * rb::kMaxChannels;
+			for (const auto& u : used) {
+				if (u.in / 8 != b) continue;
+				const int ch = 2 * (u.in % 8) + u.ch % 2;
+				const float want = float((f0 + i) % 1000) * 1e-3f + 0.001f * float(u.in);
+				if (fr[ch] != want) ++bad;
+			}
+		}
+		if (s.header()->channels.load() != 16) ++bad;
+	}
+	check(bad == 0, "input pairs land on their bus and channel, sample for sample (%d wrong)", bad);
+	rack.close();
+	p.deactivate();
+	check(streamInfo("torack01").token == 0 && streamInfo("torack02").token == 0, "deactivate releases torack01-04");
+}
+
 // --- shared: three Sends on one bus, sample-aligned -----------------------------------
 
 // Every Send gets the same signal (a function of the host frame), so the stream must
@@ -1081,6 +1184,7 @@ int main(int argc, char** argv) {
 	if (o.only.empty() || o.only == "send") testSend(factory, o);
 	if (o.only.empty() || o.only == "loop") testLoop(factory, o);
 	if (o.only.empty() || o.only == "shared") testShared(factory, o);
+	if (o.only.empty() || o.only == "io") testIO(factory, o);
 	if (o.only.empty() || o.only == "sync") testSync(factory, o);
 
 	std::printf("\n%d/%d checks passed\n", g_checks - g_failed, g_checks);

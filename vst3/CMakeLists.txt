@@ -51,6 +51,8 @@ smtg_add_vst3plugin(rackbridge
     ${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/vstsinglecomponenteffect.h
     source/rbvst_common.h
     source/rbvst_ids.h
+    source/rbvst_io.cpp
+    source/rbvst_io.h
     source/rbvst_receive.cpp
     source/rbvst_receive.h
     source/rbvst_send.cpp

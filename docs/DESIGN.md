@@ -39,6 +39,18 @@ One named stream is one producer and any number of consumers.
   `torack01..16` (Live Send → Rack RECV), built by `rb::busStreamName`. A direction
   never competes with the other for a bus.
 
+### rackbridge I/O (multi-pair instrument)
+
+Live routes a track's output (and CV Tools outputs) into any input bus of a plug-in on
+another track, and offers an instrument's extra output buses to other tracks. The I/O
+plug-in (`vst3/source/rbvst_io.cpp`) uses that: 32 stereo aux inputs (4 Live → Rack
+buses x 8 pairs) and 32 stereo outputs (4 Rack → Live buses; output 1 is the main bus,
+so the I/O track plays bus A 1/2). One process call carries every pair, so a whole
+voice reaches Rack in one Sender write: alignment without any cross-instance
+machinery. Tested in `tools/rbvst3host.cpp` (`io`): five input pairs over two buses,
+sample for sample, and 16 channels of tolive03 on the outputs. The shared-bus Send
+below stays for single tracks.
+
 ### Shared Live → Rack buses
 
 A Live track is stereo, so one Send carries one pair. For a MIDI-as-audio voice

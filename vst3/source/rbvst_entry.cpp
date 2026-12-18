@@ -1,8 +1,9 @@
-// rackbridge VST3: the plug-in factory (one bundle, two audio effects).
+// rackbridge VST3: the plug-in factory (one bundle: Receive, Send, I/O).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "public.sdk/source/main/pluginfactory.h"
 
 #include "rbvst_ids.h"
+#include "rbvst_io.h"
 #include "rbvst_receive.h"
 #include "rbvst_send.h"
 
@@ -17,5 +18,9 @@ DEF_CLASS2(INLINE_UID_FROM_FUID(rbvst::kReceiveUID), PClassInfo::kManyInstances,
 
 DEF_CLASS2(INLINE_UID_FROM_FUID(rbvst::kSendUID), PClassInfo::kManyInstances, kVstAudioEffectClass,
            "rackbridge Send", 0, "Fx|Tools", RBVST_VERSION, kVstVersionString, rbvst::Send::createInstance)
+
+// An instrument, so Live offers its extra outputs to other tracks.
+DEF_CLASS2(INLINE_UID_FROM_FUID(rbvst::kIOUID), PClassInfo::kManyInstances, kVstAudioEffectClass, "rackbridge I/O", 0,
+           "Instrument|Tools", RBVST_VERSION, kVstVersionString, rbvst::IO::createInstance)
 
 END_FACTORY

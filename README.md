@@ -84,7 +84,15 @@ is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack 
   Send has this pair), receiver listening, **Sync** (what tells the Sends' audio
   blocks apart: `by order`, or a host time Live gives every plug-in alike; see
   `docs/DESIGN.md`, "Shared Live → Rack buses").
-- Both report 0 latency, so Live's delay compensation never changes.
+- **rackbridge I/O** (instrument, on a MIDI track, like VCV Rack 2): 4 buses each
+  way in one plug-in. Inputs "to Rack A 1/2" … "to Rack D 15/16" (32 stereo pairs)
+  are routing targets for other tracks and for CV Instrument / CV Tools outputs: a
+  voice (pitch+gate, velocity+modwheel, CC1+2, CC3+4, panned L/R in pairs by Utility)
+  takes 4 pairs, so a bus holds two voices. All pairs arrive in one process call, so
+  they reach Rack sample-aligned. Outputs "from Rack A 1/2" (the track itself) …
+  "from Rack D 15/16" are picked by other tracks under Audio From. **To Rack** /
+  **From Rack** choose bus A (B-D follow), plus Margin and Auto for the receivers.
+- All three report 0 latency, so Live's delay compensation never changes.
 
 Build (MSYS2 MINGW64, Rack SDK 2.6.x):
 
