@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -288,10 +289,13 @@ public:
 		if (status_ == Status::Ok) writeBeatStamp(stream_.header(), s);
 	}
 	// Lateness a consumer measured, if one younger than `maxAgeNs` is there.
-	bool lateness(double& ms, int64_t now = nowNs(), int64_t maxAgeNs = kLatenessMaxAgeNs) const {
+	bool lateness(double& ms, int64_t now = nowNs(), int64_t maxAgeNs = kLatenessMaxAgeNs,
+	              int64_t* ageNs = nullptr) const {
 		if (!stream_.isOpen()) return false;
 		int64_t age = 0;
-		return readLateness(stream_.header(), now, ms, age) && age >= -1'000'000 && age < maxAgeNs;
+		if (!readLateness(stream_.header(), now, ms, age) || age < -1'000'000 || age >= maxAgeNs) return false;
+		if (ageNs) *ageNs = std::max<int64_t>(0, age);
+		return true;
 	}
 	bool consumerConnected(int64_t now = nowNs()) const {
 		if (!stream_.isOpen()) return false;

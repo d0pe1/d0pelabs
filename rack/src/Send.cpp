@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "plugin.hpp"
+#include "timeline.hpp"
 
 struct Send : Module, Serviced {
 	enum ParamId { BUS_PARAM, NUM_PARAMS };
@@ -29,6 +30,7 @@ struct Send : Module, Serviced {
 	std::atomic<bool> listening{false};
 	int64_t lastTryNs = 0;  // worker only
 	int lightCounter = 0;
+	int stampCounter = 0;
 
 	Send() {
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
@@ -78,6 +80,21 @@ struct Send : Module, Serviced {
 					sender.setFormat(uint32_t(ch), args.sampleRate);
 					curRate = args.sampleRate;
 				}
+				if (++stampCounter >= 32) {
+					// Which Link beat this frame plays at: LINK's own mapping (offset
+					// included), evaluated at this engine frame. No LINK: invalid.
+					stampCounter = 0;
+					rb::BeatStamp st;
+					st.frame = sender.nextFrame();
+					rb::BeatMap m;
+					if (timelineRead(m) && m.valid) {
+						st.beat = m.beatAt(args.frame);
+						st.tempo = m.tempo;
+						st.quantum = m.quantum;
+						st.valid = true;
+					}
+					sender.publishStamp(st);
+				}
 				sender.writeFrame(frame);
 			}
 			status.store(int(sender.status()), std::memory_order_relaxed);
@@ -97,10 +114,16 @@ struct Send : Module, Serviced {
 	}
 
 	// Worker thread: (re)open on a bus change, retry once a second after a failure.
+	// Also forwards the lateness a receiver measured on this bus to LINK. (Only this
+	// thread opens or closes `sender`, so reading its header here is safe.)
 	void service() override {
 		const int b = wantBus.load(std::memory_order_relaxed);
 		const int st = status.load(std::memory_order_relaxed);
 		const int64_t now = rb::nowNs();
+		double ms = 0;
+		int64_t age = 0;
+		if (st == int(rb::Sender::Status::Ok) && sender.lateness(ms, now, rb::kLatenessMaxAgeNs, &age))
+			latenessPost(openBus.load(), ms, now - age);
 		// No lock just to look: a held lock makes the audio thread skip a frame.
 		const bool reopen = openBus.load() != b;
 		if (!reopen && st == int(rb::Sender::Status::Ok)) return;

@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "plugin.hpp"
+#include "timeline.hpp"
 
 namespace {
 
@@ -53,7 +54,8 @@ const int kPpqn[] = {1, 2, 4, 8, 12, 16, 24, 48};
 }  // namespace
 
 struct LinkModule : Module, Serviced {
-	enum ParamId { OFFSET_PARAM, PPQN_PARAM, QUANTUM_PARAM, SYNC_PARAM, ENABLE_PARAM, NUM_PARAMS };
+	// AUTO_PARAM is appended so older patches keep their param ids.
+	enum ParamId { OFFSET_PARAM, PPQN_PARAM, QUANTUM_PARAM, SYNC_PARAM, ENABLE_PARAM, AUTO_PARAM, NUM_PARAMS };
 	enum InputId { BPM_INPUT, START_INPUT, STOP_INPUT, NUM_INPUTS };
 	enum OutputId { CLOCK_OUTPUT, RESET_OUTPUT, RUN_OUTPUT, BEAT_OUTPUT, BAR_OUTPUT, BPM_OUTPUT, NUM_OUTPUTS };
 	enum LightId { ENABLED_LIGHT, PEERS_LIGHT, RUN_LIGHT, NUM_LIGHTS };
@@ -61,21 +63,27 @@ struct LinkModule : Module, Serviced {
 	SharedLink* shared;
 	using SessionState = ableton::Link::SessionState;
 
+	// Switching AUTO on/off (or a reset) moves the applied auto term at most this
+	// fast, so the clock never jumps; the integrator itself is slower (2 ms/s).
+	static constexpr double kApplySlewMsPerSec = 10.0;
+
 	// --- audio thread ---
 	std::optional<SessionState> state;
-	double sr = 0;
-	int64_t counter = 0;  // samples processed
-	int64_t lastCallUs = 0;
-	double baseUs = 0;  // smoothed host time of sample `baseN`
-	int64_t baseN = 0;
-	int64_t lastCaptureN = 0;
+	rb::HostLine line;  // host time of each engine frame (the early-side smoother)
+	rb::BeatMap map;  // frame -> beat, published for SEND when this module owns the timeline
+	rb::AutoOffset autoOff;  // learned auto term
+	double applied = 0;  // auto term in effect (ms)
+	double followAuto = 0;  // owner's auto term, when another LINK owns the timeline
+	int64_t lastCaptureFrame = INT64_MIN / 2;
 	int64_t lastBar = INT64_MIN, lastTick = 0;
 	double lastBeat = 0;
 	bool lastRun = false;
 	bool pendingStart = false, pendingStop = false;
+	bool linkOn = false;
+	size_t peers = 0;
 	dsp::SchmittTrigger startTrig, stopTrig;
 	dsp::PulseGenerator resetPulse;
-	int divCounter = 0;
+	int divCounter = 0, publishCounter = 0;
 
 	// --- shared with the UI / worker ---
 	std::atomic<double> uiTempo{120.0};
@@ -83,10 +91,19 @@ struct LinkModule : Module, Serviced {
 	std::atomic<bool> uiPlaying{false};
 	std::atomic<bool> wantEnable{true}, wantSync{false};
 	bool votedEnable = false, votedSync = false;  // worker only
+	// sync: the worker reads the lateness SEND posted; the audio thread integrates it
+	std::atomic<double> latMs{0};
+	std::atomic<bool> latValid{false};
+	std::atomic<int> latBus{0};
+	std::atomic<int64_t> latAgeNs{0};
+	std::atomic<double> uiApplied{0}, uiLearned{0};
+	std::atomic<bool> uiOwner{false};
+	std::atomic<double> loadLearned{-1};  // from JSON: start there at once
+	std::atomic<bool> resetLearned{false};  // menu: forget, and ramp back to 0
 
 	LinkModule() {
 		config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
-		configParam(OFFSET_PARAM, -50.f, 50.f, 0.f, "Offset (output latency compensation)", " ms");
+		configParam(OFFSET_PARAM, -50.f, 50.f, 0.f, "Offset (manual, added to the auto offset)", " ms");
 		configSwitch(PPQN_PARAM, 0.f, 7.f, 2.f, "Clock resolution",
 		             {"1 PPQN", "2 PPQN", "4 PPQN", "8 PPQN", "12 PPQN", "16 PPQN", "24 PPQN", "48 PPQN"});
 		getParamQuantity(PPQN_PARAM)->snapEnabled = true;
@@ -94,6 +111,8 @@ struct LinkModule : Module, Serviced {
 		getParamQuantity(QUANTUM_PARAM)->snapEnabled = true;
 		configSwitch(SYNC_PARAM, 0.f, 1.f, 0.f, "Start/stop sync", {"Off", "On"});
 		configSwitch(ENABLE_PARAM, 0.f, 1.f, 1.f, "Link", {"Off", "On"});
+		configSwitch(AUTO_PARAM, 0.f, 1.f, 1.f, "Auto offset (from the lateness a rackbridge Receive measures)",
+		             {"Off", "On"});
 		configInput(BPM_INPUT, "Tempo CV (1 V/oct, 0 V = 120 BPM); sets the session tempo when connected");
 		configInput(START_INPUT, "Start trigger");
 		configInput(STOP_INPUT, "Stop trigger");
@@ -112,6 +131,7 @@ struct LinkModule : Module, Serviced {
 
 	~LinkModule() override {
 		workerRemove(this);
+		timelineRelease(this);
 		if (votedEnable) shared->enableVotes--;
 		if (votedSync) shared->syncVotes--;
 		applyVotes();
@@ -119,8 +139,20 @@ struct LinkModule : Module, Serviced {
 	}
 
 	// Worker thread: Link::enable is not real-time safe. Several LINK modules vote:
-	// Link is on while any module wants it.
+	// Link is on while any module wants it. Also picks up the freshest lateness a
+	// receiver measured on one of this Rack's SEND buses.
 	void service() override {
+		double ms = 0;
+		int bus = 0;
+		int64_t age = 0;
+		const bool ok = latenessFreshest(ms, bus, age, rb::nowNs());
+		if (ok) {
+			latMs.store(ms, std::memory_order_relaxed);
+			latBus.store(bus, std::memory_order_relaxed);
+			latAgeNs.store(age, std::memory_order_relaxed);
+		}
+		latValid.store(ok, std::memory_order_release);
+
 		const bool e = wantEnable.load(), s = wantSync.load();
 		if (e != votedEnable) {
 			shared->enableVotes += e ? 1 : -1;
@@ -138,54 +170,48 @@ struct LinkModule : Module, Serviced {
 		if (shared->link.isStartStopSyncEnabled() != s) shared->link.enableStartStopSync(s);
 	}
 
-	void onSampleRateChange(const SampleRateChangeEvent& e) override { sr = 0; }
+	void onSampleRateChange(const SampleRateChangeEvent& e) override { line.reset(); }
 
 	static std::chrono::microseconds us(double t) { return std::chrono::microseconds(int64_t(std::floor(t))); }
 
-	// Beat at a fractional microsecond time (Link's API takes whole microseconds).
-	static double beatAt(const SessionState& st, double t, double q) {
-		const double whole = std::floor(t);
-		return st.beatAtTime(us(whole), q) + (t - whole) * st.tempo() / 60e6;
+	// The auto term: the timeline owner integrates the measured lateness; other LINK
+	// modules follow the owner's value. `applied` slews toward what is wanted.
+	void updateOffset(const ProcessArgs& args, bool owner) {
+		const double dt = args.sampleTime;
+		const double load = loadLearned.load(std::memory_order_relaxed);
+		if (load >= 0) {
+			loadLearned.store(-1, std::memory_order_relaxed);
+			autoOff.set(load);
+			applied = params[AUTO_PARAM].getValue() > 0.5f ? autoOff.value() : 0.0;  // start near the right value
+		}
+		if (resetLearned.exchange(false, std::memory_order_relaxed)) autoOff.set(0);
+		const bool autoOn = params[AUTO_PARAM].getValue() > 0.5f;
+		if (owner) {
+			// Integrate only while the applied term is the learned one: the measurement
+			// sees `applied`, not a value we are still ramping toward.
+			const bool fresh = latValid.load(std::memory_order_acquire);
+			autoOff.update(autoOn && map.valid && fresh && applied == autoOff.value(),
+			               latMs.load(std::memory_order_relaxed), dt);
+		}
+		const double want = autoOn ? (owner ? autoOff.value() : followAuto) : 0.0;
+		const double step = kApplySlewMsPerSec * dt;
+		applied = std::fabs(want - applied) <= step ? want : applied + (want > applied ? step : -step);
 	}
 
 	void process(const ProcessArgs& args) override {
 		ableton::Link& link = shared->link;
 		const int64_t nowUs = link.clock().micros().count();  // QueryPerformanceCounter: cheap
-		const int64_t n = ++counter;
-		const int64_t gap = nowUs - lastCallUs;
-		lastCallUs = nowUs;
+		const int64_t frame = args.frame;
 
-		// Host time of this sample: a line through the sample count, `baseUs` at sample
-		// `baseN`, advancing 1/sr per sample. Rack calls process() once per sample, in
-		// bursts of one host block each; a pause between calls marks a block start,
-		// where the line is compared with the clock. A host can wake late (and then
-		// catch up with blocks back to back) but never early, so the line follows the
-		// EARLY side of the measurements: an early block pulls it down at once, a
-		// late one only nudges it up (0.05 % of the error per block, enough to follow
-		// a sample clock that runs slow against the system clock by 100s of ppm).
-		// A symmetric filter would chase late wakes and move the beat backwards.
-		const double usPerSample = 1e6 / args.sampleRate;
-		bool newBlock = false;
-		const double err = double(nowUs) - (baseUs + double(n - baseN) * usPerSample);
-		// (Inside a burst the line runs ahead of the clock by up to one block, so
-		// only a block start may count as "early".)
-		if (sr != args.sampleRate || err > 100000.0 || (gap > 250 && err < -100000.0)) {
-			// first call, new rate, or a stall / host restart: jump
-			sr = args.sampleRate;
-			baseUs = double(nowUs);
-			baseN = n;
-			newBlock = true;
-		} else if (gap > 250) {
-			baseUs += err < 0 ? 0.5 * err : 0.0005 * err;
-			newBlock = true;
-		}
-		// Keep `baseN` recent so the double stays exact.
-		if (n - baseN > (int64_t(1) << 24)) {
-			baseUs += double(n - baseN) * usPerSample;
-			baseN = n;
-		}
-		const double offsetUs = params[OFFSET_PARAM].getValue() * 1000.0;
-		const double hostUs = baseUs + double(n - baseN) * usPerSample + offsetUs;
+		// Host time of this frame: rb::HostLine (early-side line over the engine frame
+		// count; see core/include/rb/sync.hpp). Engine frames are what SEND sees too.
+		const bool newBlock = line.update(frame, nowUs, args.sampleRate);
+		map.setLine(line);
+		const bool owner = timelineClaim(this);
+		updateOffset(args, owner);
+		map.autoMs = applied;
+		map.offsetUs = (params[OFFSET_PARAM].getValue() + applied) * 1000.0;
+		const double hostUs = map.evalUs(frame);  // the time this frame's beat is taken at
 
 		const double q = std::max(1.f, std::round(params[QUANTUM_PARAM].getValue()));
 		const int ppqn = kPpqn[clamp(int(std::round(params[PPQN_PARAM].getValue())), 0, 7)];
@@ -198,7 +224,7 @@ struct LinkModule : Module, Serviced {
 
 		// Capture the session once per block (or every 256 samples); extrapolate in between.
 		const bool wantTempo = inputs[BPM_INPUT].isConnected();
-		if (!state || newBlock || n - lastCaptureN >= 256 || pendingStart || pendingStop) {
+		if (!state || newBlock || frame - lastCaptureFrame >= 256 || q != map.quantum || pendingStart || pendingStop) {
 			if (shared->audioMutex.try_lock()) {
 				SessionState st = link.captureAudioSessionState();
 				bool commit = false;
@@ -219,15 +245,31 @@ struct LinkModule : Module, Serviced {
 				if (commit) link.commitAudioSessionState(st);
 				shared->audioMutex.unlock();
 				state = st;
-				lastCaptureN = n;
+				lastCaptureFrame = frame;
 				pendingStart = pendingStop = false;
+				// The session is linear in time until the next capture: keep one point
+				// of it (Link's API takes whole microseconds) and the tempo.
+				map.refUs = std::floor(hostUs);
+				map.refBeat = st.beatAtTime(us(map.refUs), q);
+				map.tempo = st.tempo();
+				map.quantum = q;
+				if (!owner) {
+					rb::BeatMap o;
+					followAuto = timelineRead(o) ? o.autoMs : 0.0;
+				}
 			}
 		}
 		if (!state) return;
 
 		const SessionState& st = *state;
 		const double tempo = st.tempo();
-		const double beat = beatAt(st, hostUs, q);
+		const double beat = map.beatAt(frame);  // exactly what SEND stamps with
+		// Stamps are valid only with Link on and a peer to be in time with.
+		map.valid = linkOn && peers > 0;
+		if (owner && (++publishCounter >= 32 || newBlock)) {
+			publishCounter = 0;
+			timelinePublish(map);
+		}
 		double barPhase = std::fmod(beat, q);
 		if (barPhase < 0) barPhase += q;
 		const bool run = sync ? st.isPlaying() : true;
@@ -268,18 +310,43 @@ struct LinkModule : Module, Serviced {
 			uiTempo.store(tempo, std::memory_order_relaxed);
 			uiBeatInBar.store(int(std::floor(barPhase)) + 1, std::memory_order_relaxed);
 			uiPlaying.store(st.isPlaying(), std::memory_order_relaxed);
-			lights[ENABLED_LIGHT].setBrightness(link.isEnabled());
-			lights[PEERS_LIGHT].setBrightness(link.numPeers() > 0);
+			linkOn = link.isEnabled();
+			peers = link.numPeers();
+			lights[ENABLED_LIGHT].setBrightness(linkOn);
+			lights[PEERS_LIGHT].setBrightness(peers > 0);
 			lights[RUN_LIGHT].setBrightness(run);
+			uiApplied.store(applied, std::memory_order_relaxed);
+			uiLearned.store(owner ? autoOff.value() : followAuto, std::memory_order_relaxed);
+			uiOwner.store(owner, std::memory_order_relaxed);
 		}
 	}
 
+	bool autoOn() { return params[AUTO_PARAM].getValue() > 0.5f; }
+
+	std::string latenessText() {
+		if (!latValid.load()) return "--";
+		return string::f("%+.1f", latMs.load());
+	}
+
 	std::vector<std::string> displayLines() {
-		const size_t peers = shared->link.numPeers();
+		const size_t np = shared->link.numPeers();
 		return {string::f("%7.2f BPM", uiTempo.load()),
-		        string::f("peers %d %s", int(peers), shared->link.isEnabled() ? "" : "(off)"),
+		        string::f("peers %d %s", int(np), shared->link.isEnabled() ? "" : "(off)"),
 		        string::f("beat %d/%d %s", uiBeatInBar.load(), int(std::round(params[QUANTUM_PARAM].getValue())),
-		                  uiPlaying.load() ? ">" : "")};
+		                  uiPlaying.load() ? ">" : ""),
+		        autoOn() ? string::f("auto %4.1f lat %s", uiApplied.load(), latenessText().c_str())
+		                 : string::f("auto off lat %s", latenessText().c_str())};
+	}
+
+	json_t* dataToJson() override {
+		json_t* root = json_object();
+		const double pending = loadLearned.load();  // loaded but not yet picked up by process()
+		json_object_set_new(root, "autoOffsetMs", json_real(pending >= 0 ? pending : uiLearned.load()));
+		return root;
+	}
+
+	void dataFromJson(json_t* root) override {
+		if (json_t* v = json_object_get(root, "autoOffsetMs")) loadLearned.store(std::max(0.0, json_number_value(v)));
 	}
 };
 
@@ -294,10 +361,10 @@ struct LinkWidget : ModuleWidget {
 
 		TextScreen* screen = new TextScreen;
 		screen->box.pos = mm2px(Vec(cx - 21.f, 14.f));
-		screen->box.size = mm2px(Vec(42.f, 14.f));
-		screen->fontSize = 10.f;
+		screen->box.size = mm2px(Vec(42.f, 16.f));
+		screen->fontSize = 9.5f;
 		screen->lines = [module]() -> std::vector<std::string> {
-			if (!module) return {" 120.00 BPM", "peers 0", "beat 1/4"};
+			if (!module) return {" 120.00 BPM", "peers 0", "beat 1/4", "auto  0.0 lat --"};
 			return module->displayLines();
 		};
 		addChild(screen);
@@ -310,13 +377,15 @@ struct LinkWidget : ModuleWidget {
 		addLabel(this, Vec(cx + 14.f, 33.f), "BAR");
 		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(cx + 14.f, 39.f)), module, LinkModule::QUANTUM_PARAM));
 
-		addLabel(this, Vec(cx - 12.f, 47.f), "LINK");
-		addParam(createParamCentered<CKSS>(mm2px(Vec(cx - 12.f, 53.f)), module, LinkModule::ENABLE_PARAM));
-		addLabel(this, Vec(cx + 12.f, 47.f), "START/STOP");
-		addParam(createParamCentered<CKSS>(mm2px(Vec(cx + 12.f, 53.f)), module, LinkModule::SYNC_PARAM));
-		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(cx - 4.f, 51.f)), module, LinkModule::ENABLED_LIGHT));
-		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(cx, 51.f)), module, LinkModule::PEERS_LIGHT));
-		addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(cx + 4.f, 51.f)), module, LinkModule::RUN_LIGHT));
+		addLabel(this, Vec(cx - 18.f, 47.f), "LINK");
+		addParam(createParamCentered<CKSS>(mm2px(Vec(cx - 18.f, 53.f)), module, LinkModule::ENABLE_PARAM));
+		addLabel(this, Vec(cx - 8.f, 47.f), "AUTO");
+		addParam(createParamCentered<CKSS>(mm2px(Vec(cx - 8.f, 53.f)), module, LinkModule::AUTO_PARAM));
+		addLabel(this, Vec(cx + 16.f, 47.f), "START/STOP");
+		addParam(createParamCentered<CKSS>(mm2px(Vec(cx + 16.f, 53.f)), module, LinkModule::SYNC_PARAM));
+		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(cx + 0.f, 53.f)), module, LinkModule::ENABLED_LIGHT));
+		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(cx + 3.5f, 53.f)), module, LinkModule::PEERS_LIGHT));
+		addChild(createLightCentered<SmallLight<YellowLight>>(mm2px(Vec(cx + 7.f, 53.f)), module, LinkModule::RUN_LIGHT));
 
 		// inputs
 		const float x3[3] = {cx - 14.f, cx, cx + 14.f};
@@ -336,6 +405,25 @@ struct LinkWidget : ModuleWidget {
 			addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(x, y)), module, LinkModule::CLOCK_OUTPUT + i));
 		}
 		addLabel(this, Vec(cx, 78.f), "OUTPUTS", 6.f, nvgRGB(0x90, 0x98, 0xa0));
+	}
+
+	void appendContextMenu(Menu* menu) override {
+		LinkModule* m = dynamic_cast<LinkModule*>(module);
+		if (!m) return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Sync compensation"));
+		const double manual = m->params[LinkModule::OFFSET_PARAM].getValue();
+		menu->addChild(createMenuLabel(string::f("Auto offset: %.2f ms applied, %.2f ms learned%s", m->uiApplied.load(),
+		                                         m->uiLearned.load(), m->autoOn() ? "" : " (AUTO off)")));
+		menu->addChild(createMenuLabel(
+		    string::f("Effective offset: %.2f ms (manual %+.2f)", manual + m->uiApplied.load(), manual)));
+		if (m->latValid.load())
+			menu->addChild(createMenuLabel(string::f("Measured lateness: %+.2f ms (bus %02d, %.1f s ago)", m->latMs.load(),
+			                                         m->latBus.load(), m->latAgeNs.load() * 1e-9)));
+		else
+			menu->addChild(createMenuLabel("Measured lateness: none (no rackbridge Receive with a playing transport)"));
+		if (!m->uiOwner.load()) menu->addChild(createMenuLabel("(follows the first LINK module's auto offset)"));
+		menu->addChild(createMenuItem("Reset learned auto offset", "", [m]() { m->resetLearned.store(true); }));
 	}
 };
 
