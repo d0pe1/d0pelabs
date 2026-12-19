@@ -8,15 +8,15 @@
   "authorEmail": "",
   "authorUrl": "https://github.com/d0pe1",
   "pluginUrl": "https://github.com/d0pe1/rackbridge",
-  "manualUrl": "https://github.com/d0pe1/rackbridge#readme",
+  "manualUrl": "https://github.com/d0pe1/rackbridge/blob/main/docs/MANUAL.md",
   "sourceUrl": "https://github.com/d0pe1/rackbridge",
   "donateUrl": "",
-  "changelogUrl": "",
+  "changelogUrl": "https://github.com/d0pe1/rackbridge/blob/main/CHANGELOG.md",
   "modules": [
     {
       "slug": "Send",
       "name": "SEND",
-      "description": "Sends up to 16 channels to another program (e.g. Ableton Live) through shared memory",
+      "description": "Sends up to 16 channels to a DAW on the same computer (rackbridge Receive plug-in) through shared memory",
       "tags": [
         "External",
         "Utility",
@@ -26,7 +26,7 @@
     {
       "slug": "Recv",
       "name": "RECV",
-      "description": "Receives up to 16 channels from another program through shared memory, drift-compensated",
+      "description": "Receives up to 16 channels from a DAW on the same computer (rackbridge Send plug-in) through shared memory, drift-compensated",
       "tags": [
         "External",
         "Utility",
@@ -55,7 +55,7 @@
     {
       "slug": "Voice",
       "name": "VOICE",
-      "description": "One MIDI channel from Live (rackbridge MIDI plug-in) as V/OCT, gate, velocity, aftertouch, pitch bend and CCs, sample-accurate",
+      "description": "One MIDI channel from the DAW (rackbridge MIDI plug-in) as V/OCT, gate, velocity, aftertouch, pitch bend and CCs, sample-accurate",
       "tags": [
         "MIDI",
         "External"

@@ -22,7 +22,7 @@ set(RB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(vst3sdk_SOURCE_DIR "${RB_ROOT}/third_party/vst3sdk")
 
 project(rackbridge-vst3
-    VERSION 0.1.0
+    VERSION 2.0.0
     DESCRIPTION "rackbridge Send / Receive VST3 plug-ins"
 )
 

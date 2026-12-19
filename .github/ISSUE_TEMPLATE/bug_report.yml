@@ -1,0 +1,68 @@
+name: Bug report
+description: Something in rackbridge doesn't work, drops out, drifts or crashes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more of this you fill in, the faster it gets fixed.
+        The read-only values (RECV's right-click menu, Receive/Send's Status, Latency,
+        Drift, Underruns) say a lot: please copy them in.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did rackbridge do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: Which modules and plug-ins, which buses and pairs, what you did.
+      placeholder: |
+        1. SEND on bus 1 in Rack, inputs 1/2
+        2. rackbridge Receive on an audio track in Live, bus 1, pair 1/2
+        3. Start the transport ...
+    validations:
+      required: true
+  - type: input
+    id: rb-version
+    attributes:
+      label: rackbridge version (Rack plugin and VST3)
+      placeholder: e.g. 2.0.0 / 2.0.0
+    validations:
+      required: true
+  - type: input
+    id: rack-version
+    attributes:
+      label: VCV Rack version and edition
+      placeholder: e.g. 2.6.6 Free
+    validations:
+      required: true
+  - type: input
+    id: daw
+    attributes:
+      label: DAW and version
+      placeholder: e.g. Ableton Live 12.4
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: audio
+    attributes:
+      label: Audio setup
+      placeholder: e.g. 48 kHz; Rack on interface A at 256 samples, Live on interface B at 128
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Recordings, screenshots, Rack's log.txt (RECV can log its stats there every 5 s).

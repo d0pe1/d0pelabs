@@ -1,7 +1,8 @@
 # rackbridge — design
 
-Audio and clock between VCV Rack standalone and Ableton Live on one Windows machine,
-without a multi-client ASIO driver. GPLv3.
+Audio, MIDI and clock between VCV Rack standalone and a DAW (developed with Ableton
+Live) on one machine, without a multi-client ASIO driver. GPLv3. For using it, see
+[MANUAL.md](MANUAL.md); this file is how it works and what was measured.
 
 ## Why
 
@@ -14,8 +15,8 @@ program keeps its own audio device, and audio travels between them in memory.
 | Part | Where | What |
 | --- | --- | --- |
 | `rbcore` | `core/include/rb/` | Header-only C++17: shared-memory stream, polyphase windowed-sinc resampler, PI drift controller, `Sender` / `Receiver`. Reusable reference DSP. |
-| Rack plugin | `src/`, `res/` (root `Makefile`, `plugin.json`) | Modules: **LINK** (Ableton Link clock) with its **CLOCKS** expander, **SEND** (to Live) and **RECV** (from Live), 16 channels each. |
-| VST3 plugin | `vst3/` | **rackbridge Receive** and **rackbridge Send** for Live (or any VST3 host). |
+| Rack plugin | `src/`, `res/` (root `Makefile`, `plugin.json`) | Modules: **LINK** (Ableton Link clock) with its **CLOCKS** expander, **SEND** (to Live) and **RECV** (from Live), 16 channels each, **VOICE** (MIDI → CV). |
+| VST3 plugin | `vst3/` | **rackbridge Receive**, **Send**, **MIDI** and **I/O** for Live (or any VST3 host). |
 | Link Audio | later | Rack modules speaking Ableton Link Audio, for Live 12.4+ native interop and other machines. |
 
 ## Transport: rbcore stream
@@ -175,8 +176,8 @@ Measured in the simulator (`core/test/test_core.cpp`, 2026-12-17):
 | 256/128, +200 ppm, Rack per-sample send | −111 dB | 0.4 ppm | 6.4 ms |
 | 44.1k → 48k, +80 ppm | −105 dB | 0.2 ppm | 9.0 ms |
 | 64 vs 512, −500 ppm, ±0.3 ms jitter | −91 dB | 1.3 ppm | 13.7 ms | Each receiver reports its measured latency, so it can go into a Live track
-delay the same way the USAMO and TD-3 offsets do. The plugins report **0** latency to
-the host on purpose: a PDC change would desync the outboard rig.
+delay the same way offsets for outboard gear are set. The plugins report **0** latency
+to the host on purpose: a PDC change would desync externally clocked gear.
 
 ## Clock: LINK module
 
