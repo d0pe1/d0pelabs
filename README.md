@@ -4,6 +4,14 @@ Audio and clock between VCV Rack standalone and Ableton Live on one Windows mach
 with no multi-client ASIO driver. Each program keeps its own audio device. Audio
 travels through shared memory, with drift-compensating resampling. GPLv3.
 
+**Platforms.** Developed and used on Windows. The Rack plugin also builds and loads
+on Linux (Ubuntu 24.04, 2026-12-19: SEND, RECV and VOICE create their streams; core
+tests 19/19); macOS is untested. LINK and CLOCKS work with any Ableton Link app on
+any platform. SEND, RECV and VOICE need the VST3 side on the same machine, which is
+built for Windows only so far. On Linux and macOS the streams are POSIX shared memory
+and stay in `/dev/shm` (about 1 MB per bus in use) until reboot; they are reused by
+name, so they never pile up.
+
 - `core/include/rb/` — `rbcore`, header-only C++17. Contains the shared-memory stream
   (`stream.hpp`), the Sender, and the Receiver with its ASRC and drift controller
   (`receiver.hpp`).
