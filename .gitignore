@@ -2,7 +2,7 @@ build/
 *.o
 *.d
 dist/
-rack/plugin.dll
-rack/plugin.dylib
-rack/plugin.so
-rack/LICENSE
+plugin.dll
+plugin.dylib
+plugin.so
+dep/

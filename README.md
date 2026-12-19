@@ -7,7 +7,7 @@ travels through shared memory, with drift-compensating resampling. GPLv3.
 - `core/include/rb/` — `rbcore`, header-only C++17. Contains the shared-memory stream
   (`stream.hpp`), the Sender, and the Receiver with its ASRC and drift controller
   (`receiver.hpp`).
-- `rack/` — VCV Rack plugin: LINK (Ableton Link clock), SEND, RECV.
+- `src/`, `res/`, `plugin.json`, `Makefile` — VCV Rack plugin: LINK (Ableton Link clock) + CLOCKS, SEND, RECV, VOICE.
 - `vst3/` — VST3 plugins for Live: rackbridge Send / Receive.
 - `docs/DESIGN.md` — how it works and why.
 - `tools/tools.md` — the helper programs.
@@ -128,8 +128,8 @@ is ±5 V, so SEND divides by 5 and RECV multiplies by 5: a ±5 V signal in Rack 
 Build (MSYS2 MINGW64, Rack SDK 2.6.x):
 
 ```sh
-make -C rack RACK_DIR=/c/temp/GitHub/vcv-lab/vendor/Rack-SDK        # rack/plugin.dll
-make -C rack RACK_DIR=/c/temp/GitHub/vcv-lab/vendor/Rack-SDK dist   # rack/dist/*.vcvplugin
+make RACK_DIR=/c/temp/GitHub/vcv-lab/vendor/Rack-SDK        # plugin.dll
+make RACK_DIR=/c/temp/GitHub/vcv-lab/vendor/Rack-SDK dist   # dist/*.vcvplugin
 ```
 
 `make install` would copy into the production Rack folder; install by hand when

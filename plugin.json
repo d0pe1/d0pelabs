@@ -3,13 +3,13 @@
   "name": "rackbridge",
   "version": "2.0.0",
   "license": "GPL-3.0-or-later",
-  "brand": "rackbridge",
-  "author": "Nico",
+  "brand": "d0pe.labs",
+  "author": "Nico (d0pe1)",
   "authorEmail": "",
-  "authorUrl": "",
-  "pluginUrl": "",
-  "manualUrl": "",
-  "sourceUrl": "",
+  "authorUrl": "https://github.com/d0pe1",
+  "pluginUrl": "https://github.com/d0pe1/rackbridge",
+  "manualUrl": "https://github.com/d0pe1/rackbridge#readme",
+  "sourceUrl": "https://github.com/d0pe1/rackbridge",
   "donateUrl": "",
   "changelogUrl": "",
   "modules": [
@@ -17,31 +17,49 @@
       "slug": "Send",
       "name": "SEND",
       "description": "Sends up to 16 channels to another program (e.g. Ableton Live) through shared memory",
-      "tags": ["External", "Utility", "Polyphonic"]
+      "tags": [
+        "External",
+        "Utility",
+        "Polyphonic"
+      ]
     },
     {
       "slug": "Recv",
       "name": "RECV",
       "description": "Receives up to 16 channels from another program through shared memory, drift-compensated",
-      "tags": ["External", "Utility", "Polyphonic"]
+      "tags": [
+        "External",
+        "Utility",
+        "Polyphonic"
+      ]
     },
     {
       "slug": "Link",
       "name": "LINK",
       "description": "Ableton Link clock: tempo, beat and bar phase, start/stop",
-      "tags": ["Clock generator", "External"]
+      "tags": [
+        "Clock generator",
+        "External"
+      ]
     },
     {
       "slug": "Clocks",
       "name": "CLOCKS",
       "description": "LINK expander: eight clock outputs at any rate (/16 to x96 per beat), phase-locked to the Link timeline",
-      "tags": ["Clock generator", "Clock modulator", "Expander"]
+      "tags": [
+        "Clock generator",
+        "Clock modulator",
+        "Expander"
+      ]
     },
     {
       "slug": "Voice",
       "name": "VOICE",
       "description": "One MIDI channel from Live (rackbridge MIDI plug-in) as V/OCT, gate, velocity, aftertouch, pitch bend and CCs, sample-accurate",
-      "tags": ["MIDI", "External"]
+      "tags": [
+        "MIDI",
+        "External"
+      ]
     }
   ]
 }

@@ -11,7 +11,7 @@
 #                     peer is on the network (refuses otherwise), reads bus03 raw.
 #   rackhost          Rack Pro VST3 against the sandbox, real time.
 #   rbprobe loop 1 2  sine + click into bus01, receives bus02: THD+N, round trip.
-# Needs: rack/dist/rackbridge (make dist), build/rbprobe.exe, build/linkpeer.exe, and
+# Needs: dist/rackbridge (make dist), build/rbprobe.exe, build/linkpeer.exe, and
 # the sandbox, made once with:
 #   JQ=/c/msys64/mingw64/bin/jq.exe /c/temp/GitHub/vcv-lab/tools/make-sandbox.sh \
 #     "$LOCALAPPDATA/vcv-lab/sandbox-rackbridge" Fundamental
@@ -33,7 +33,7 @@ fi
 mkdir -p "$OUT"
 
 rm -rf "$SANDBOX/plugins-win-x64/rackbridge"
-cp -r "$HERE/rack/dist/rackbridge" "$SANDBOX/plugins-win-x64/rackbridge"
+cp -r "$HERE/dist/rackbridge" "$SANDBOX/plugins-win-x64/rackbridge"
 PATCH="${PATCH:-$HERE/tools/rb-e2e.vcv}"
 cp "$PATCH" "$SANDBOX/template.vcv"
 cp "$PATCH" "$SANDBOX/template-plugin.vcv"

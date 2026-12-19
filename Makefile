@@ -1,13 +1,16 @@
-# rackbridge VCV Rack 2 plugin.
-# Build (MSYS2 MINGW64 shell):
-#   make -C rack RACK_DIR=/c/temp/GitHub/vcv-lab/vendor/Rack-SDK
-#   make -C rack RACK_DIR=... dist
-# Do NOT run `make install`: it copies into the production Rack user folder.
-RACK_DIR ?= ../../vcv-lab/vendor/Rack-SDK
+# rackbridge VCV Rack 2 plugin (the VST3 side builds with CMake from vst3/).
+# Build (Linux/macOS shell, or MSYS2 MINGW64 on Windows), after
+# `git submodule update --init third_party/link`:
+#   make RACK_DIR=<path to Rack-SDK>          # build
+#   make RACK_DIR=<path to Rack-SDK> dist     # .vcvplugin package in dist/
+# `make install` copies the package into your Rack user folder.
+# Note: `make clean` deletes build/, which also holds the CMake build of the
+# VST3 plug-ins and the tools (rebuildable).
+RACK_DIR ?= ../..
 
-LINK_DIR := ../third_party/link
+LINK_DIR := third_party/link
 
-FLAGS += -Isrc -I../core/include
+FLAGS += -Isrc -Icore/include
 # Ableton Link (header-only) and its bundled standalone Asio, configured the way
 # third_party/link/cmake_include/ConfigureAbletonLink.cmake + ConfigureAsioStandalone.cmake do.
 FLAGS += -I$(LINK_DIR)/include -isystem $(LINK_DIR)/modules/asio-standalone/include
@@ -20,11 +23,6 @@ SOURCES += $(wildcard src/*.cpp)
 
 DISTRIBUTABLES += res
 DISTRIBUTABLES += LICENSE
-
-# The repository LICENSE (GPLv3), copied in so `make dist` packs it inside the plugin folder.
-all: LICENSE
-LICENSE: ../LICENSE
-	cp $< $@
 
 include $(RACK_DIR)/arch.mk
 ifdef ARCH_WIN

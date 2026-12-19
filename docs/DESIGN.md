@@ -14,7 +14,7 @@ program keeps its own audio device, and audio travels between them in memory.
 | Part | Where | What |
 | --- | --- | --- |
 | `rbcore` | `core/include/rb/` | Header-only C++17: shared-memory stream, polyphase windowed-sinc resampler, PI drift controller, `Sender` / `Receiver`. Reusable reference DSP. |
-| Rack plugin | `rack/` | Modules: **LINK** (Ableton Link clock) with its **CLOCKS** expander, **SEND** (to Live) and **RECV** (from Live), 16 channels each. |
+| Rack plugin | `src/`, `res/` (root `Makefile`, `plugin.json`) | Modules: **LINK** (Ableton Link clock) with its **CLOCKS** expander, **SEND** (to Live) and **RECV** (from Live), 16 channels each. |
 | VST3 plugin | `vst3/` | **rackbridge Receive** and **rackbridge Send** for Live (or any VST3 host). |
 | Link Audio | later | Rack modules speaking Ableton Link Audio, for Live 12.4+ native interop and other machines. |
 
@@ -230,7 +230,7 @@ and integrated away.
 
 1. **Beat stamp (Rack → Live).** The first LINK module that runs owns the timeline:
    it publishes its `BeatMap` (effective offset included) through a seqlock
-   (`rack/src/timeline.cpp`). Every 32nd frame, SEND writes a stamp into its stream
+   (`src/timeline.cpp`). Every 32nd frame, SEND writes a stamp into its stream
    header: {stream frame index, the beat LINK's map gives for this engine frame,
    tempo, quantum, valid}. The stamp therefore says which musical position Rack's
    sequencers play at that frame. It is invalid with no LINK module, with Link off,
