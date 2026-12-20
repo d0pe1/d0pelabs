@@ -21,7 +21,7 @@
 #include <atomic>
 #include <mutex>
 
-#include "plugin.hpp"
+#include "rackbridge.hpp"
 #include "timeline.hpp"
 
 struct Voice : Module, Serviced {
@@ -182,7 +182,7 @@ struct ChannelLabel : PanelLabel {
 struct VoiceWidget : ModuleWidget {
 	VoiceWidget(Voice* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Voice.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "rackbridge/res/Voice.svg")));
 		const float cx = box.size.x / 2 / mm2px(1.f);
 
 		addLabel(this, Vec(cx, 6.f), "VOICE", 10.f, nvgRGB(0xff, 0xff, 0xff));

@@ -5,7 +5,7 @@
 #include <atomic>
 #include <mutex>
 
-#include "plugin.hpp"
+#include "rackbridge.hpp"
 #include "timeline.hpp"
 
 struct Send : Module, Serviced {
@@ -152,13 +152,13 @@ struct Send : Module, Serviced {
 struct SendWidget : ModuleWidget {
 	SendWidget(Send* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Send.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "rackbridge/res/Send.svg")));
 		const float cx = box.size.x / 2 / mm2px(1.f);  // panel centre in mm
 
 		addLabel(this, Vec(cx, 6.f), "SEND", 10.f, nvgRGB(0xff, 0xff, 0xff));
 		addLabel(this, Vec(cx, 11.f), "rackbridge", 5.5f, nvgRGB(0x90, 0x98, 0xa0));
 
-		addLabel(this, Vec(cx, 16.5f), "BUS");
+		addLabel(this, Vec(cx, 16.5f), "BUS", 7.f);
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cx, 24.f)), module, Send::BUS_PARAM));
 
 		TextScreen* screen = new TextScreen;

@@ -46,6 +46,11 @@ void init(Plugin* p) {
 	fdamSettings().load();
 	p->addModel(modelFdam);
 	p->addModel(modelMinotaur);
+	p->addModel(modelSend);
+	p->addModel(modelRecv);
+	p->addModel(modelLink);
+	p->addModel(modelClocks);
+	p->addModel(modelVoice);
 }
 
 void PanelLabel::draw(const DrawArgs& args) {

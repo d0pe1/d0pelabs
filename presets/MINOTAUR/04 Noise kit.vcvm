@@ -488,6 +488,88 @@
    "fullCvRange": false,
    "glideTime": 1,
    "recallAt": 0,
+   "vaWave": [
+    2,
+    3
+   ],
+   "vaPw": [
+    0.5,
+    0.5
+   ],
+   "fm": [
+    {
+     "algo": 0,
+     "ratio": [
+      1,
+      1,
+      3,
+      1
+     ],
+     "level": [
+      1.0,
+      0.4,
+      0.3,
+      0.2
+     ],
+     "decay": [
+      1.0,
+      0.55,
+      0.45,
+      0.4
+     ],
+     "feedback": 0.0
+    },
+    {
+     "algo": 0,
+     "ratio": [
+      1,
+      1,
+      3,
+      1
+     ],
+     "level": [
+      1.0,
+      0.4,
+      0.3,
+      0.2
+     ],
+     "decay": [
+      1.0,
+      0.55,
+      0.45,
+      0.4
+     ],
+     "feedback": 0.0
+    }
+   ],
+   "modal": [
+    {
+     "material": 1,
+     "modes": 16,
+     "decay": 0.5,
+     "damping": 0.4,
+     "brightness": 0.5,
+     "stretch": 0.0
+    },
+    {
+     "material": 1,
+     "modes": 16,
+     "decay": 0.5,
+     "damping": 0.4,
+     "brightness": 0.5,
+     "stretch": 0.0
+    }
+   ],
+   "wavetable": [
+    {
+     "pos": 0.0,
+     "path": ""
+    },
+    {
+     "pos": 0.0,
+     "path": ""
+    }
+   ],
    "filterHp": false,
    "blendEqualPower": false,
    "limiter": true,

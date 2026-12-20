@@ -11,7 +11,7 @@
 
 #include <rb/clock.hpp>
 
-#include "plugin.hpp"
+#include "rackbridge.hpp"
 #include "timeline.hpp"
 
 namespace {
@@ -404,7 +404,7 @@ struct LinkModule : Module, Serviced {
 struct LinkWidget : ModuleWidget {
 	LinkWidget(LinkModule* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Link.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "rackbridge/res/Link.svg")));
 		const float cx = box.size.x / 2 / mm2px(1.f);
 
 		addLabel(this, Vec(cx, 6.f), "LINK", 10.f, nvgRGB(0xff, 0xff, 0xff));
@@ -421,18 +421,18 @@ struct LinkWidget : ModuleWidget {
 		addChild(screen);
 
 		// params
-		addLabel(this, Vec(cx - 14.f, 33.f), "OFFSET");
+		addLabel(this, Vec(cx - 14.f, 33.f), "OFFSET", 7.f);
 		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(cx - 14.f, 39.f)), module, LinkModule::OFFSET_PARAM));
-		addLabel(this, Vec(cx, 33.f), "PPQN");
+		addLabel(this, Vec(cx, 33.f), "PPQN", 7.f);
 		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(cx, 39.f)), module, LinkModule::PPQN_PARAM));
-		addLabel(this, Vec(cx + 14.f, 33.f), "BAR");
+		addLabel(this, Vec(cx + 14.f, 33.f), "BAR", 7.f);
 		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(cx + 14.f, 39.f)), module, LinkModule::QUANTUM_PARAM));
 
-		addLabel(this, Vec(cx - 18.f, 47.f), "LINK");
+		addLabel(this, Vec(cx - 18.f, 47.f), "LINK", 7.f);
 		addParam(createParamCentered<CKSS>(mm2px(Vec(cx - 18.f, 53.f)), module, LinkModule::ENABLE_PARAM));
-		addLabel(this, Vec(cx - 8.f, 47.f), "AUTO");
+		addLabel(this, Vec(cx - 8.f, 47.f), "AUTO", 7.f);
 		addParam(createParamCentered<CKSS>(mm2px(Vec(cx - 8.f, 53.f)), module, LinkModule::AUTO_PARAM));
-		addLabel(this, Vec(cx + 16.f, 47.f), "START/STOP");
+		addLabel(this, Vec(cx + 16.f, 47.f), "START/STOP", 7.f);
 		addParam(createParamCentered<CKSS>(mm2px(Vec(cx + 16.f, 53.f)), module, LinkModule::SYNC_PARAM));
 		addChild(createLightCentered<SmallLight<GreenLight>>(mm2px(Vec(cx + 0.f, 53.f)), module, LinkModule::ENABLED_LIGHT));
 		addChild(createLightCentered<SmallLight<BlueLight>>(mm2px(Vec(cx + 3.5f, 53.f)), module, LinkModule::PEERS_LIGHT));
@@ -440,9 +440,9 @@ struct LinkWidget : ModuleWidget {
 
 		// inputs
 		const float x3[3] = {cx - 14.f, cx, cx + 14.f};
-		addLabel(this, Vec(x3[0], 62.f), "BPM");
-		addLabel(this, Vec(x3[1], 62.f), "START");
-		addLabel(this, Vec(x3[2], 62.f), "STOP");
+		addLabel(this, Vec(x3[0], 62.f), "BPM", 7.f);
+		addLabel(this, Vec(x3[1], 62.f), "START", 7.f);
+		addLabel(this, Vec(x3[2], 62.f), "STOP", 7.f);
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x3[0], 68.f)), module, LinkModule::BPM_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x3[1], 68.f)), module, LinkModule::START_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x3[2], 68.f)), module, LinkModule::STOP_INPUT));
@@ -452,7 +452,7 @@ struct LinkWidget : ModuleWidget {
 		for (int i = 0; i < 6; ++i) {
 			const float x = x3[i % 3];
 			const float y = 88.f + 18.f * (i / 3);
-			addLabel(this, Vec(x, y - 6.f), names[i]);
+			addLabel(this, Vec(x, y - 6.f), names[i], 7.f);
 			addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(Vec(x, y)), module, LinkModule::CLOCK_OUTPUT + i));
 		}
 		addLabel(this, Vec(cx, 78.f), "OUTPUTS", 6.f, nvgRGB(0x90, 0x98, 0xa0));

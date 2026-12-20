@@ -1,0 +1,6 @@
+[submodule "rackbridge/third_party/link"]
+	path = rackbridge/third_party/link
+	url = https://github.com/Ableton/link.git
+[submodule "rackbridge/third_party/vst3sdk"]
+	path = rackbridge/third_party/vst3sdk
+	url = https://github.com/steinbergmedia/vst3sdk.git

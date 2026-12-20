@@ -1,1 +1,44 @@
 # d0pe.labs
+
+VCV Rack 2 modules by d0pe.labs, in one plugin (slug `d0pelabs`):
+
+| Module | What it is | Manual |
+| --- | --- | --- |
+| **FDAM** | An analog-style percussion voice with a 16-step sequencer: two oscillators with four models each (wavetables from WAV files included), six cross-modulation modes, a multimode filter, three envelopes, an ABUSE destruction stage, probability, ratchets and parameter locks. | [fdam/docs/MANUAL.md](fdam/docs/MANUAL.md) |
+| **MINOTAUR** | A dual-register generative instrument: two mutating gate+voltage sequencers with play and write heads, CORRUPT, chaining into shared memory; probability, ratchets, glide, conditions and locks per step; VA, FM, modal and wavetable sources, a wavefolder and a state-variable filter in three orders, analog character, MIDI input. | [minotaur/README.md](minotaur/README.md) |
+| **SEND, RECV, LINK, CLOCKS, VOICE** (rackbridge) | Audio, MIDI and Ableton Link clock between a standalone VCV Rack and a DAW, through shared memory; the DAW side is a VST3 plug-in built from `rackbridge/vst3/` and offered as a separate download. | [rackbridge/docs/MANUAL.md](rackbridge/docs/MANUAL.md) |
+
+MINOTAUR's sequencer starts from the published functional description of the Moog Labyrinth.
+It is not affiliated with or endorsed by Moog Music; no Moog code, firmware, circuits or
+artwork are used.
+
+## Install
+
+From the VCV Library once it is listed there, or download the `.vcvplugin` for your system
+from the [releases](https://github.com/d0pe1/d0pelabs/releases), put it in Rack's plugins
+folder (Help > Open user folder > plugins-*) and restart Rack.
+
+**Coming from the separate FDAM, MINOTAUR or rackbridge plugins?** They were merged here in
+December 2026 (the VCV Library lists one plugin per brand). The modules are the same, but a
+saved patch names the plugin, so old patches look for "FDAM", "MINOTAUR" or "rackbridge".
+`tools/migrate_patch.sh` writes a converted copy of a patch (it never changes the original);
+the old plugins can stay installed side by side while you convert.
+
+## Build
+
+```sh
+git submodule update --init --recursive rackbridge/third_party/link
+make RACK_DIR=<path to Rack-SDK>          # build
+make RACK_DIR=<path to Rack-SDK> dist     # dist/d0pelabs-<version>-<platform>.vcvplugin
+```
+
+Each module family keeps its own DSP, tests and tools in its folder (`fdam/`, `minotaur/`,
+`rackbridge/`), with its full history: this repository was put together from
+[d0pe1/FDAM](https://github.com/d0pe1/FDAM), [d0pe1/MINOTAUR](https://github.com/d0pe1/MINOTAUR)
+and [d0pe1/rackbridge](https://github.com/d0pe1/rackbridge) with `git subtree`. The shared
+plugin code (init, panel text) is in `src/`, the factory presets in `presets/<module>/`.
+
+## License
+
+GPL-3.0-or-later. rackbridge uses Ableton Link (GPL-2.0-or-later) and, for its VST3 plug-in,
+the Steinberg VST3 SDK (see `rackbridge/README.md`).

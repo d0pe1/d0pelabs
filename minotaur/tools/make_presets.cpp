@@ -1,4 +1,4 @@
-// Generate MINOTAUR's factory presets (presets/MINOTAUR/*.vcvm). Each preset is code here:
+// Generate MINOTAUR's factory presets (../presets/MINOTAUR/*.vcvm at the plugin root). Each preset is code here:
 // knob values, right-click settings and a composed sequence, written with the module's own
 // JSON writer (src/state_json.hpp) so the format can't drift. Audition with render_preset.
 // SPDX-License-Identifier: GPL-3.0-or-later
@@ -6,7 +6,7 @@
 // Build (MSYS2 MINGW64, jansson from Rack):
 //   g++ -std=c++17 -O2 -Idsp/include -Isrc -Itools -I$RACK_SDK/dep/include
 //       tools/make_presets.cpp -o build/make_presets -L$RACK_SDK -lRack     (one line)
-// Use: PATH="/c/Program Files/VCV/Rack2Pro:$PATH" ./build/make_presets presets/MINOTAUR
+// Use (from minotaur/): PATH="/c/Program Files/VCV/Rack2Pro:$PATH" ./build/make_presets ../presets/MINOTAUR
 #include "param_map.hpp"
 
 #include <cmath>
@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
 		p.seq(q);
 
 		json_t* root = json_object();
-		json_object_set_new(root, "plugin", json_string("MINOTAUR"));
+		json_object_set_new(root, "plugin", json_string("d0pelabs")); // the d0pe.labs plugin
 		json_object_set_new(root, "model", json_string("MINOTAUR"));
 		json_object_set_new(root, "version", json_string("2.0.0"));
 		json_t* params = json_array();

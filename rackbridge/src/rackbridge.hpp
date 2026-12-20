@@ -1,19 +1,11 @@
-// rackbridge VCV Rack plugin: shared declarations.
+// rackbridge modules (d0pe.labs plugin): what they share. The plugin instance, the models and
+// the panel label helpers are the plugin's (src/plugin.hpp).
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include <rack.hpp>
+#include "plugin.hpp"
 
+#include <functional>
 #include <string>
-
-using namespace rack;
-
-extern Plugin* pluginInstance;
-
-extern Model* modelSend;
-extern Model* modelRecv;
-extern Model* modelLink;
-extern Model* modelClocks;
-extern Model* modelVoice;
 
 // LINK -> CLOCKS expander message (Rack expander buffers: one sample per hop). The
 // receiver adds (hops + 1) * beatsPerSample to `beat` to be in step with LINK.
@@ -44,17 +36,6 @@ struct Serviced {
 };
 void workerAdd(Serviced* s);
 void workerRemove(Serviced* s);
-
-// Panel text drawn in code (Rack's nanosvg does not render SVG <text>).
-struct PanelLabel : widget::Widget {
-	std::string text;
-	float fontSize = 7.f;
-	NVGcolor color = nvgRGB(0xd8, 0xd8, 0xd8);
-	void draw(const DrawArgs& args) override;
-};
-// Centered on `centerMm`.
-PanelLabel* addLabel(app::ModuleWidget* w, math::Vec centerMm, const std::string& text, float fontSize = 7.f,
-                     NVGcolor color = nvgRGB(0xd8, 0xd8, 0xd8));
 
 // A small dark screen with monospaced text lines, filled by a callback.
 struct TextScreen : widget::Widget {

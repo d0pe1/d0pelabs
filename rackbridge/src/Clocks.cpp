@@ -7,7 +7,7 @@
 // the downbeat (rb::ClockEdge, core/include/rb/clock.hpp).
 #include <rb/clock.hpp>
 
-#include "plugin.hpp"
+#include "rackbridge.hpp"
 
 namespace {
 
@@ -84,7 +84,7 @@ struct RateLabel : PanelLabel {
 struct ClocksWidget : ModuleWidget {
 	ClocksWidget(ClocksModule* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Clocks.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "rackbridge/res/Clocks.svg")));
 		const float cx = box.size.x / 2 / mm2px(1.f);
 
 		addLabel(this, Vec(cx, 6.f), "CLOCKS", 9.f, nvgRGB(0xff, 0xff, 0xff));

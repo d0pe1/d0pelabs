@@ -41,6 +41,59 @@
         "Quantizer"
       ],
       "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/minotaur/README.md"
+    },
+    {
+      "slug": "Send",
+      "name": "SEND",
+      "description": "Sends up to 16 channels to a DAW on the same computer (rackbridge Receive plug-in) through shared memory",
+      "tags": [
+        "External",
+        "Utility",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md"
+    },
+    {
+      "slug": "Recv",
+      "name": "RECV",
+      "description": "Receives up to 16 channels from a DAW on the same computer (rackbridge Send plug-in) through shared memory, drift-compensated",
+      "tags": [
+        "External",
+        "Utility",
+        "Polyphonic"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md"
+    },
+    {
+      "slug": "Link",
+      "name": "LINK",
+      "description": "Ableton Link clock: tempo, beat and bar phase, start/stop",
+      "tags": [
+        "Clock generator",
+        "External"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md"
+    },
+    {
+      "slug": "Clocks",
+      "name": "CLOCKS",
+      "description": "LINK expander: eight clock outputs at any rate (/16 to x96 per beat), phase-locked to the Link timeline",
+      "tags": [
+        "Clock generator",
+        "Clock modulator",
+        "Expander"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md"
+    },
+    {
+      "slug": "Voice",
+      "name": "VOICE",
+      "description": "One MIDI channel from the DAW (rackbridge MIDI plug-in) as V/OCT, gate, velocity, aftertouch, pitch bend and CCs, sample-accurate",
+      "tags": [
+        "MIDI",
+        "External"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md"
     }
   ]
 }

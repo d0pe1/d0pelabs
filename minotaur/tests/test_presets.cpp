@@ -6,7 +6,7 @@
 // Build (MSYS2 MINGW64, jansson from Rack):
 //   g++ -std=c++17 -O2 -Wall -Wextra -Idsp/include -Isrc -Itools -I$RACK_SDK/dep/include
 //       tests/test_presets.cpp -o build/test_presets -L$RACK_SDK -lRack     (one line)
-//   PATH="/c/Program Files/VCV/Rack2Pro:$PATH" ./build/test_presets presets/MINOTAUR
+//   PATH="/c/Program Files/VCV/Rack2Pro:$PATH" ./build/test_presets ../presets/MINOTAUR
 #include "preset_render.hpp"
 
 #include <cstdio>
@@ -23,7 +23,7 @@ static void check(bool ok, const std::string& what) {
 }
 
 int main(int argc, char** argv) {
-	const std::string dir = argc > 1 ? argv[1] : "presets/MINOTAUR";
+	const std::string dir = argc > 1 ? argv[1] : "../presets/MINOTAUR";
 	int n = 0;
 	for (const auto& e : std::filesystem::directory_iterator(dir)) {
 		if (e.path().extension() != ".vcvm") continue;
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
 		if (!j) continue;
 		const char* plugin = json_string_value(json_object_get(j, "plugin"));
 		const char* model = json_string_value(json_object_get(j, "model"));
-		check(plugin && model && !std::strcmp(plugin, "MINOTAUR") && !std::strcmp(model, "MINOTAUR"), name + ": a MINOTAUR module preset");
+		check(plugin && model && !std::strcmp(plugin, "d0pelabs") && !std::strcmp(model, "MINOTAUR"), name + ": a MINOTAUR module preset of the d0pe.labs plugin");
 		PresetRender r;
 		const bool ok = renderPreset(j, 8.0, 48000.0, r);
 		json_decref(j);

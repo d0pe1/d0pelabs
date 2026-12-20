@@ -8,6 +8,12 @@ using namespace rack;
 extern Plugin* pluginInstance;
 extern Model* modelFdam;
 extern Model* modelMinotaur;
+// rackbridge
+extern Model* modelSend;
+extern Model* modelRecv;
+extern Model* modelLink;
+extern Model* modelClocks;
+extern Model* modelVoice;
 
 // FDAM's settings, in <Rack user folder>/FDAM.json (kept there so existing setups carry over).
 struct FdamSettings {

@@ -7,7 +7,7 @@
 // Build (MSYS2 MINGW64, jansson from Rack; -O3 -march=nocona like Rack's build):
 //   g++ -std=c++17 -O3 -march=nocona -Idsp/include -Isrc -Itools -I$RACK_SDK/dep/include
 //       tools/profile_dsp.cpp -o build/profile_dsp -L$RACK_SDK -lRack     (one line)
-// Use: PATH="/c/Program Files/VCV/Rack2Pro:$PATH" ./build/profile_dsp presets/MINOTAUR [seconds]
+// Use: PATH="/c/Program Files/VCV/Rack2Pro:$PATH" ./build/profile_dsp ../presets/MINOTAUR [seconds]
 #include "preset_render.hpp"
 
 #include <algorithm>
@@ -51,7 +51,7 @@ static void report(const std::string& name, json_t* preset, double seconds, std:
 }
 
 int main(int argc, char** argv) {
-	const std::string dir = argc > 1 ? argv[1] : "presets/MINOTAUR";
+	const std::string dir = argc > 1 ? argv[1] : "../presets/MINOTAUR";
 	const double seconds = argc > 2 ? std::atof(argv[2]) : 20.0;
 	std::vector<std::filesystem::path> files;
 	for (const auto& e : std::filesystem::directory_iterator(dir))

@@ -5,7 +5,7 @@
 #include <atomic>
 #include <mutex>
 
-#include "plugin.hpp"
+#include "rackbridge.hpp"
 
 struct Recv : Module, Serviced {
 	enum ParamId { BUS_PARAM, MARGIN_PARAM, AUTO_PARAM, NUM_PARAMS };
@@ -146,17 +146,17 @@ struct Recv : Module, Serviced {
 struct RecvWidget : ModuleWidget {
 	RecvWidget(Recv* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Recv.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "rackbridge/res/Recv.svg")));
 		const float cx = box.size.x / 2 / mm2px(1.f);
 
 		addLabel(this, Vec(cx, 6.f), "RECV", 10.f, nvgRGB(0xff, 0xff, 0xff));
 		addLabel(this, Vec(cx, 11.f), "rackbridge", 5.5f, nvgRGB(0x90, 0x98, 0xa0));
 
-		addLabel(this, Vec(cx - 15.f, 16.5f), "BUS");
+		addLabel(this, Vec(cx - 15.f, 16.5f), "BUS", 7.f);
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cx - 15.f, 23.f)), module, Recv::BUS_PARAM));
-		addLabel(this, Vec(cx, 16.5f), "MARGIN");
+		addLabel(this, Vec(cx, 16.5f), "MARGIN", 7.f);
 		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(cx, 23.f)), module, Recv::MARGIN_PARAM));
-		addLabel(this, Vec(cx + 15.f, 16.5f), "AUTO");
+		addLabel(this, Vec(cx + 15.f, 16.5f), "AUTO", 7.f);
 		addParam(createParamCentered<CKSS>(mm2px(Vec(cx + 15.f, 23.f)), module, Recv::AUTO_PARAM));
 
 		TextScreen* screen = new TextScreen;
