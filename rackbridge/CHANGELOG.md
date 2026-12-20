@@ -1,0 +1,20 @@
+# Changelog
+
+## 2.0.0 (first release)
+
+Rack 2 plugins number their versions 2.x.y, so the first release is 2.0.0.
+
+- **SEND** / **RECV**: audio between Rack and a DAW on the same computer through
+  shared memory, 16 one-way buses each way, 16 channels per bus, continuous
+  drift-compensating resampling, auto safety margin.
+- **VOICE**: one MIDI channel from the rackbridge MIDI plug-in as V/OCT, gate,
+  retrigger, velocity, aftertouch, pitch bend and four CCs, each event on the exact
+  sample the DAW scheduled it.
+- **LINK**: Ableton Link clock (clock at 1-48 PPQN, reset, run, beat and bar ramps,
+  tempo CV in and out, start/stop), with an AUTO offset learned from what a
+  rackbridge Receive measures, so Rack's beat lands on the DAW's grid.
+- **CLOCKS**: LINK expander, eight clocks from /16 to x96 per beat, straight from the
+  Link beat line.
+- VST3 plug-ins (Windows): **rackbridge Receive**, **Send**, **MIDI** and **I/O**, all
+  reporting zero latency to the host.
+- Builds and loads on Linux (Rack side); macOS untested.

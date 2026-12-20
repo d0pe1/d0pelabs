@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: The rackbridge manual
+    url: https://github.com/d0pe1/rackbridge/blob/main/docs/MANUAL.md
+    about: Install, recipes, every module and plug-in, troubleshooting.

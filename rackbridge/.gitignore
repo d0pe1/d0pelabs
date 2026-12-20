@@ -1,0 +1,8 @@
+build/
+*.o
+*.d
+dist/
+plugin.dll
+plugin.dylib
+plugin.so
+dep/
