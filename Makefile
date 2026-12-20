@@ -33,6 +33,8 @@ DISTRIBUTABLES += LICENSE
 include $(RACK_DIR)/arch.mk
 ifdef ARCH_WIN
 	FLAGS += -DLINK_PLATFORM_WINDOWS=1 -DINCL_EXTRA_HTON_FUNCTIONS=1 -D_WIN32_WINNT=0x0601
+	# Mixed-case Windows headers in Link (<WS2tcpip.h>...) for case-sensitive cross builds.
+	FLAGS += -Irackbridge/compat/win
 	LDFLAGS += -lws2_32 -liphlpapi -lwinmm -ladvapi32
 endif
 ifdef ARCH_MAC
