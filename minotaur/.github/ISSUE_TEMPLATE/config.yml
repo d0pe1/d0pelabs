@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: The MINOTAUR manual
+    url: https://github.com/d0pe1/MINOTAUR/blob/main/README.md
+    about: The README: every control, the step editor, the right-click menu and the factory presets.

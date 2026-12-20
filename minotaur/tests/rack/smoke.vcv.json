@@ -1,0 +1,52 @@
+{
+  "version": "2.6.6",
+  "unsaved": true,
+  "zoom": 1.0,
+  "gridOffset": [0, 0],
+  "modules": [
+    {
+      "id": 1001,
+      "plugin": "Core",
+      "model": "AudioInterface2",
+      "version": "2.6.6",
+      "params": [{ "value": 1.0, "id": 0 }],
+      "data": {
+        "audio": { "driver": -2, "deviceName": "DAW", "sampleRate": 48000.0, "blockSize": 512, "inputOffset": 0, "outputOffset": 0 },
+        "dcFilter": true
+      },
+      "pos": [0, 0]
+    },
+    {
+      "id": 1004,
+      "plugin": "MINOTAUR",
+      "model": "MINOTAUR",
+      "version": "2.0.0",
+      "params": [
+        { "id": 0, "value": 0.42 }, { "id": 2, "value": 1.0 }, { "id": 7, "value": 0.55 }, { "id": 9, "value": 0.15 },
+        { "id": 16, "value": 0.45 }, { "id": 17, "value": 0.35 }, { "id": 18, "value": 0.8 }, { "id": 19, "value": 0.45 },
+        { "id": 22, "value": 0.7 }, { "id": 27, "value": 0.2 }, { "id": 28, "value": 0.3 }, { "id": 30, "value": 0.35 },
+        { "id": 31, "value": 0.6 }, { "id": 32, "value": 8 }, { "id": 33, "value": 5 }, { "id": 41, "value": 1 },
+        { "id": 48, "value": 12 }
+      ],
+      "data": {
+        "schema": "minotaur.patch",
+        "version": 1,
+        "sequencer": {
+          "mode": 2,
+          "running": true,
+          "scale": 12,
+          "banks": [
+            { "gates": "1011101000000000", "cv": [-2.1, 0, 1.3, 3.2, -0.7, 0, 2.4, 0, 0, 0, 0, 0, 0, 0, 0, 0], "length": 8 },
+            { "gates": "1101000000000000", "cv": [1.1, -1.8, 0, 2.6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "length": 5 }
+          ]
+        },
+        "settings": { "character": 1 }
+      },
+      "pos": [10, 0]
+    }
+  ],
+  "cables": [
+    { "id": 2001, "outputModuleId": 1004, "outputId": 14, "inputModuleId": 1001, "inputId": 0, "color": "#f3374b" },
+    { "id": 2002, "outputModuleId": 1004, "outputId": 14, "inputModuleId": 1001, "inputId": 1, "color": "#f3374b" }
+  ]
+}
