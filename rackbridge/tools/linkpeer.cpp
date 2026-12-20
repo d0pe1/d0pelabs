@@ -1,7 +1,10 @@
 // linkpeer: an Ableton Link test peer for the rackbridge LINK module.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-//   linkpeer [--bpm 128] [--secs 30] [--bus N] [--ppqn 4] [--quantum 4] [--force]
+//   linkpeer [--bpm 128] [--secs 30] [--bus N] [--ppqn 4] [--quantum 4] [--ref-ch N] [--force]
+//
+//   --ref-ch N: also compares each channel-1 rising edge with the latest channel-N edge in the
+//   same stream, in frames (exact: host timing cancels), e.g. a sequencer trigger vs LINK CLOCK.
 //
 // 1. Safety: before joining Link it listens passively (no Link instance, receive
 //    only) to the Link discovery multicast group, 224.76.78.75 / ff12::8080 port 20808,
@@ -30,6 +33,7 @@
 #include <iphlpapi.h>
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -44,6 +48,7 @@ struct Opts {
 	int bus = 0, ppqn = 4;
 	double quantum = 4;
 	bool force = false;
+	int refCh = 0;  // --ref-ch N (1-based): also compare channel 1's edges with this channel's, in frames
 };
 
 // Passive listen on the Link discovery group. Returns the number of packets seen.
@@ -171,8 +176,9 @@ int main(int argc, char** argv) {
 		else if (a == "--ppqn") o.ppqn = int(next());
 		else if (a == "--quantum") o.quantum = next();
 		else if (a == "--force") o.force = true;
+		else if (a == "--ref-ch") o.refCh = int(next());
 		else {
-			std::fprintf(stderr, "usage: linkpeer [--bpm 128] [--secs 30] [--bus N] [--ppqn 4] [--quantum 4] [--force]\n");
+			std::fprintf(stderr, "usage: linkpeer [--bpm 128] [--secs 30] [--bus N] [--ppqn 4] [--quantum 4] [--ref-ch N] [--force]\n");
 			return 2;
 		}
 	}
@@ -254,6 +260,8 @@ int main(int argc, char** argv) {
 		bool reset;
 	};
 	std::vector<Edge> edges;
+	std::vector<uint64_t> refEdges;  // --ref-ch rising edges, stream frames
+	float prevRef = 0;
 	if (haveStream) r = stream.header()->writePos.load(std::memory_order_acquire);
 
 	const int64_t t0 = rb::nowNs();
@@ -286,6 +294,11 @@ int main(int argc, char** argv) {
 					const double tNs = blockNs + double(r - blockFrame) * 1e9 / rate;
 					if (primed && clk > 1.f && prevClock <= 1.f) edges.push_back({r, tNs, false});
 					if (primed && rst > 1.f && prevReset <= 1.f) edges.push_back({r, tNs, true});
+					if (o.refCh > 0 && uint32_t(o.refCh) <= ch) {
+						const float ref = f[o.refCh - 1] * 5.f;
+						if (primed && ref > 1.f && prevRef <= 1.f) refEdges.push_back(r);
+						prevRef = ref;
+					}
 					prevClock = clk;
 					prevReset = rst;
 					primed = true;
@@ -366,6 +379,30 @@ int main(int argc, char** argv) {
 	            clockErrIdealMs.mean(), clockErrIdealMs.sd(), clockErrIdealMs.maxAbs());
 	std::printf("reset: %llu edges, vs bar starts: mean %+.3f ms, max |%.3f| ms\n", (unsigned long long)resetEdges,
 	            resetErrMs.mean(), resetErrMs.maxAbs());
+	if (o.refCh > 0) {
+		// Same stream, same sample clock: host timing cancels, so this is exact to the frame.
+		// Channel 1 edge minus the nearest channel-N edge at or before it (frames).
+		Stat d;
+		std::map<int64_t, int> hist;
+		size_t j = 0;
+		uint64_t unmatched = 0;
+		for (auto& e : edges) {
+			if (e.reset) continue;
+			while (j + 1 < refEdges.size() && refEdges[j + 1] <= e.frame) ++j;
+			if (refEdges.empty() || refEdges[j] > e.frame || e.frame - refEdges[j] > uint64_t(rate / 10)) {
+				++unmatched;
+				continue;
+			}
+			const int64_t df = int64_t(e.frame - refEdges[j]);
+			d.add(double(df));
+			++hist[df];
+		}
+		std::printf("ch1 edge - ch%d edge (same stream): %zu pairs, %llu unmatched, mean %+.3f frames, min %+.0f, max %+.0f\n",
+		            o.refCh, d.v.size(), (unsigned long long)unmatched, d.mean(),
+		            d.v.empty() ? 0.0 : *std::min_element(d.v.begin(), d.v.end()),
+		            d.v.empty() ? 0.0 : *std::max_element(d.v.begin(), d.v.end()));
+		for (auto& [k, n] : hist) std::printf("  %+lld frames: %d\n", (long long)k, n);
+	}
 	(void)firstFrame;
 	return 0;
 }

@@ -7,11 +7,11 @@
 # Patch (tools/rb-e2e.vcv, installed as the sandbox template):
 #   RECV bus01 -> SEND bus02 (ch 1-2), LINK outputs -> SEND bus03 (ch 1-6).
 # Processes:
-#   linkpeer --bus 3  Link peer at $BPM (default 128); first checks passively that no other Link
+#   linkpeer --bus 3  Link peer at $BPM (default 128; extra options in $LINKPEER_ARGS); first checks passively that no other Link
 #                     peer is on the network (refuses otherwise), reads bus03 raw.
 #   rackhost          Rack Pro VST3 against the sandbox, real time.
 #   rbprobe loop 1 2  sine + click into bus01, receives bus02: THD+N, round trip.
-# Needs: dist/rackbridge (make dist), build/rbprobe.exe, build/linkpeer.exe, and
+# Needs: the d0pelabs plugin built at the repo root (make dist -> ../dist/d0pelabs), build/rbprobe.exe, build/linkpeer.exe, and
 # the sandbox, made once with:
 #   JQ=/c/msys64/mingw64/bin/jq.exe /c/temp/GitHub/vcv-lab/tools/make-sandbox.sh \
 #     "$LOCALAPPDATA/vcv-lab/sandbox-rackbridge" Fundamental
@@ -32,15 +32,16 @@ if [ "$(cd "$SANDBOX" && pwd -W)" = "$(cd "$PROD" && pwd -W)" ]; then
 fi
 mkdir -p "$OUT"
 
-rm -rf "$SANDBOX/plugins-win-x64/rackbridge"
-cp -r "$HERE/dist/rackbridge" "$SANDBOX/plugins-win-x64/rackbridge"
+# The standalone rackbridge plugin (before the d0pelabs merge) would add a second set of modules.
+rm -rf "$SANDBOX/plugins-win-x64/rackbridge" "$SANDBOX/plugins-win-x64/d0pelabs"
+cp -r "$HERE/../dist/d0pelabs" "$SANDBOX/plugins-win-x64/d0pelabs"
 PATCH="${PATCH:-$HERE/tools/rb-e2e.vcv}"
 cp "$PATCH" "$SANDBOX/template.vcv"
 cp "$PATCH" "$SANDBOX/template-plugin.vcv"
 rm -f "$SANDBOX/autosave/patch.json" 2>/dev/null || true
 
 MEASURE=$((SECS - 15))
-"$HERE/build/linkpeer.exe" --bus 3 --bpm "${BPM:-128}" --ppqn 4 --quantum 4 --secs "$MEASURE" > "$OUT/linkpeer.txt" 2>&1 &
+"$HERE/build/linkpeer.exe" --bus 3 --bpm "${BPM:-128}" --ppqn 4 --quantum 4 --secs "$MEASURE" ${LINKPEER_ARGS:-} > "$OUT/linkpeer.txt" 2>&1 &
 LP=$!
 sleep 4
 if ! kill -0 "$LP" 2>/dev/null; then
