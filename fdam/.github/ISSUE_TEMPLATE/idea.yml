@@ -1,0 +1,11 @@
+name: Idea or wish
+description: A feature, sound or workflow you'd like FDAM to have
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the sound or the workflow; what you'd make with it helps most.
+    validations:
+      required: true

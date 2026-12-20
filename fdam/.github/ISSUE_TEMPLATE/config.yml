@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: The FDAM manual
+    url: https://github.com/d0pe1/FDAM/blob/main/docs/MANUAL.md
+    about: How every knob, menu and jack works, with recipes and troubleshooting.

@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in FDAM doesn't work, crashes, or sounds broken
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more of this you fill in, the faster it gets fixed.
+        If you can, attach a small patch (.vcv) or preset (.vcvm) that shows the problem.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did FDAM do instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps from a fresh FDAM (or a factory preset) to the problem.
+      placeholder: |
+        1. Load the "Classic Kick" preset
+        2. Right-click > Filter model > Diode 12 dB
+        3. Turn RESO fully up ...
+    validations:
+      required: true
+  - type: input
+    id: fdam-version
+    attributes:
+      label: FDAM version
+      description: In Rack's Library menu or the module browser, e.g. 2.0.0
+    validations:
+      required: true
+  - type: input
+    id: rack-version
+    attributes:
+      label: VCV Rack version and edition
+      placeholder: e.g. 2.6.6 Free / Pro, standalone or as a plugin in a DAW
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: sample-rate
+    attributes:
+      label: Sample rate
+      placeholder: e.g. 48 kHz
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, a recording, the right-click settings you used (Character, Filter model, VCO models, Anti-aliasing), crash logs (Rack's log.txt).

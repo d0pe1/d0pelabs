@@ -1,0 +1,1258 @@
+{
+ "version": "2.0.0",
+ "params": [
+  {
+   "id": 0,
+   "name": "VCO decay",
+   "default": 0.25,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 1,
+   "name": "Seq pitch mod",
+   "default": 0,
+   "min": 0,
+   "max": 2
+  },
+  {
+   "id": 2,
+   "name": "VCO 1 EG amount",
+   "default": 0,
+   "min": -1,
+   "max": 1
+  },
+  {
+   "id": 3,
+   "name": "VCO 1 frequency",
+   "default": -1,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 4,
+   "name": "VCO 1 shape",
+   "default": 3,
+   "min": 0,
+   "max": 4
+  },
+  {
+   "id": 5,
+   "name": "1 -> 2 depth (the mode is in the right-click menu)",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 6,
+   "name": "Hard sync",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 7,
+   "name": "VCO 2 EG amount",
+   "default": 0,
+   "min": -1,
+   "max": 1
+  },
+  {
+   "id": 8,
+   "name": "VCO 2 frequency",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 9,
+   "name": "VCO 2 shape",
+   "default": 3,
+   "min": 0,
+   "max": 4
+  },
+  {
+   "id": 10,
+   "name": "VCO 1 level",
+   "default": 0.699999988079071,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 11,
+   "name": "Noise / ext level",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 12,
+   "name": "VCO 2 level",
+   "default": 0.699999988079071,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 13,
+   "name": "VCF mode",
+   "default": 0,
+   "min": 0,
+   "max": 2
+  },
+  {
+   "id": 14,
+   "name": "Cutoff",
+   "default": 0.6000000238418579,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 15,
+   "name": "Resonance",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 16,
+   "name": "VCF decay",
+   "default": 0.30000001192092896,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 17,
+   "name": "VCF EG amount",
+   "default": 0,
+   "min": -1,
+   "max": 1
+  },
+  {
+   "id": 18,
+   "name": "Noise / VCF mod",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 19,
+   "name": "VCA EG attack",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 20,
+   "name": "VCA decay",
+   "default": 0.30000001192092896,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 21,
+   "name": "Volume",
+   "default": 0.800000011920929,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 22,
+   "name": "VCO EG curve (sharp / linear / late drop)",
+   "default": -0.6000000238418579,
+   "min": -1,
+   "max": 1
+  },
+  {
+   "id": 23,
+   "name": "Parallel (unfiltered mix after the filter)",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 24,
+   "name": "Tempo (internal clock, used when CLOCK is unpatched)",
+   "default": 0.35266000032424927,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 25,
+   "name": "Run / stop",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 26,
+   "name": "Advance (move one step without firing)",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 27,
+   "name": "Trigger (fire the current step without moving)",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 28,
+   "name": "Length",
+   "default": 8,
+   "min": 1,
+   "max": 16
+  },
+  {
+   "id": 29,
+   "name": "Direction",
+   "default": 0,
+   "min": 0,
+   "max": 3
+  },
+  {
+   "id": 30,
+   "name": "Address mode",
+   "default": 0,
+   "min": 0,
+   "max": 3
+  },
+  {
+   "id": 31,
+   "name": "Step 1 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 32,
+   "name": "Step 2 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 33,
+   "name": "Step 3 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 34,
+   "name": "Step 4 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 35,
+   "name": "Step 5 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 36,
+   "name": "Step 6 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 37,
+   "name": "Step 7 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 38,
+   "name": "Step 8 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 39,
+   "name": "Step 9 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 40,
+   "name": "Step 10 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 41,
+   "name": "Step 11 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 42,
+   "name": "Step 12 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 43,
+   "name": "Step 13 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 44,
+   "name": "Step 14 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 45,
+   "name": "Step 15 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 46,
+   "name": "Step 16 pitch",
+   "default": 0,
+   "min": -5,
+   "max": 5
+  },
+  {
+   "id": 47,
+   "name": "Step 1 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 48,
+   "name": "Step 2 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 49,
+   "name": "Step 3 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 50,
+   "name": "Step 4 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 51,
+   "name": "Step 5 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 52,
+   "name": "Step 6 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 53,
+   "name": "Step 7 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 54,
+   "name": "Step 8 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 55,
+   "name": "Step 9 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 56,
+   "name": "Step 10 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 57,
+   "name": "Step 11 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 58,
+   "name": "Step 12 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 59,
+   "name": "Step 13 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 60,
+   "name": "Step 14 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 61,
+   "name": "Step 15 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 62,
+   "name": "Step 16 velocity",
+   "default": 4.5,
+   "min": 0,
+   "max": 5
+  },
+  {
+   "id": 63,
+   "name": "Step 1 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 64,
+   "name": "Step 2 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 65,
+   "name": "Step 3 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 66,
+   "name": "Step 4 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 67,
+   "name": "Step 5 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 68,
+   "name": "Step 6 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 69,
+   "name": "Step 7 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 70,
+   "name": "Step 8 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 71,
+   "name": "Step 9 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 72,
+   "name": "Step 10 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 73,
+   "name": "Step 11 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 74,
+   "name": "Step 12 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 75,
+   "name": "Step 13 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 76,
+   "name": "Step 14 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 77,
+   "name": "Step 15 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 78,
+   "name": "Step 16 gate",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 79,
+   "name": "Step 1 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 80,
+   "name": "Step 2 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 81,
+   "name": "Step 3 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 82,
+   "name": "Step 4 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 83,
+   "name": "Step 5 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 84,
+   "name": "Step 6 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 85,
+   "name": "Step 7 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 86,
+   "name": "Step 8 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 87,
+   "name": "Step 9 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 88,
+   "name": "Step 10 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 89,
+   "name": "Step 11 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 90,
+   "name": "Step 12 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 91,
+   "name": "Step 13 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 92,
+   "name": "Step 14 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 93,
+   "name": "Step 15 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 94,
+   "name": "Step 16 probability",
+   "default": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 95,
+   "name": "Step 1 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 96,
+   "name": "Step 2 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 97,
+   "name": "Step 3 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 98,
+   "name": "Step 4 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 99,
+   "name": "Step 5 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 100,
+   "name": "Step 6 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 101,
+   "name": "Step 7 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 102,
+   "name": "Step 8 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 103,
+   "name": "Step 9 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 104,
+   "name": "Step 10 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 105,
+   "name": "Step 11 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 106,
+   "name": "Step 12 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 107,
+   "name": "Step 13 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 108,
+   "name": "Step 14 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 109,
+   "name": "Step 15 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 110,
+   "name": "Step 16 ratchets",
+   "default": 1,
+   "min": 1,
+   "max": 4
+  },
+  {
+   "id": 111,
+   "name": "Step knobs show",
+   "default": 0,
+   "min": 0,
+   "max": 3
+  },
+  {
+   "id": 112,
+   "name": "Step 1 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 113,
+   "name": "Step 2 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 114,
+   "name": "Step 3 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 115,
+   "name": "Step 4 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 116,
+   "name": "Step 5 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 117,
+   "name": "Step 6 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 118,
+   "name": "Step 7 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 119,
+   "name": "Step 8 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 120,
+   "name": "Step 9 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 121,
+   "name": "Step 10 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 122,
+   "name": "Step 11 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 123,
+   "name": "Step 12 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 124,
+   "name": "Step 13 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 125,
+   "name": "Step 14 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 126,
+   "name": "Step 15 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 127,
+   "name": "Step 16 lock A",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 128,
+   "name": "Step 1 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 129,
+   "name": "Step 2 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 130,
+   "name": "Step 3 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 131,
+   "name": "Step 4 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 132,
+   "name": "Step 5 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 133,
+   "name": "Step 6 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 134,
+   "name": "Step 7 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 135,
+   "name": "Step 8 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 136,
+   "name": "Step 9 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 137,
+   "name": "Step 10 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 138,
+   "name": "Step 11 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 139,
+   "name": "Step 12 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 140,
+   "name": "Step 13 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 141,
+   "name": "Step 14 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 142,
+   "name": "Step 15 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 143,
+   "name": "Step 16 lock B",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 144,
+   "name": "Step 1 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 145,
+   "name": "Step 2 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 146,
+   "name": "Step 3 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 147,
+   "name": "Step 4 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 148,
+   "name": "Step 5 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 149,
+   "name": "Step 6 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 150,
+   "name": "Step 7 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 151,
+   "name": "Step 8 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 152,
+   "name": "Step 9 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 153,
+   "name": "Step 10 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 154,
+   "name": "Step 11 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 155,
+   "name": "Step 12 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 156,
+   "name": "Step 13 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 157,
+   "name": "Step 14 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 158,
+   "name": "Step 15 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 159,
+   "name": "Step 16 lock C",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 160,
+   "name": "Step 1 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 161,
+   "name": "Step 2 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 162,
+   "name": "Step 3 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 163,
+   "name": "Step 4 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 164,
+   "name": "Step 5 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 165,
+   "name": "Step 6 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 166,
+   "name": "Step 7 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 167,
+   "name": "Step 8 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 168,
+   "name": "Step 9 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 169,
+   "name": "Step 10 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 170,
+   "name": "Step 11 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 171,
+   "name": "Step 12 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 172,
+   "name": "Step 13 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 173,
+   "name": "Step 14 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 174,
+   "name": "Step 15 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 175,
+   "name": "Step 16 lock D",
+   "default": -0.10000000149011612,
+   "min": -0.10000000149011612,
+   "max": 1
+  },
+  {
+   "id": 176,
+   "name": "Page: cycle the step knobs",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 177,
+   "name": "ABUSE amount (the algorithm is in the right-click menu)",
+   "default": 0,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "id": 178,
+   "name": "ABUSE character",
+   "default": 0.5,
+   "min": 0,
+   "max": 1
+  }
+ ]
+}
