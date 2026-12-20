@@ -1,17 +1,21 @@
-# FDAM VCV Rack 2 plugin.
+# d0pe.labs VCV Rack 2 plugin: FDAM and MINOTAUR.
 # Build (Linux/macOS shell, or MSYS2 MINGW64 on Windows):
 #   make RACK_DIR=<path to Rack-SDK>          # build
 #   make RACK_DIR=<path to Rack-SDK> dist     # .vcvplugin package in dist/
-# `make install` copies the package into your Rack user folder.
+# Each module keeps its own DSP, tests and tools in its folder (fdam/, minotaur/); the shared
+# plugin code (init, panel text) is in src/.
 RACK_DIR ?= ../..
 
-FLAGS += -Isrc -Idsp/include
+FLAGS += -Isrc -Ifdam/dsp/include -Iminotaur/dsp/include -Iminotaur/src
 # compile.mk appends -std=c++11 after our CXXFLAGS but EXTRA_CXXFLAGS after that.
 EXTRA_CXXFLAGS += -std=c++17
 
 SOURCES += $(wildcard src/*.cpp)
+SOURCES += fdam/src/Fdam.cpp
+SOURCES += minotaur/src/Minotaur.cpp
 
-DISTRIBUTABLES += res
+DISTRIBUTABLES += fdam/res
+DISTRIBUTABLES += minotaur/res
 DISTRIBUTABLES += presets
 DISTRIBUTABLES += LICENSE
 

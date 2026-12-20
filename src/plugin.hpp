@@ -1,4 +1,4 @@
-// FDAM VCV Rack plugin.
+// d0pe.labs VCV Rack plugin: what the modules share.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <rack.hpp>
@@ -7,8 +7,9 @@ using namespace rack;
 
 extern Plugin* pluginInstance;
 extern Model* modelFdam;
+extern Model* modelMinotaur;
 
-// Plugin-wide settings, in <Rack user folder>/FDAM.json.
+// FDAM's settings, in <Rack user folder>/FDAM.json (kept there so existing setups carry over).
 struct FdamSettings {
 	// Folders the wavetable menus browse. Defaults to the Serum table folders
 	// found on this machine.

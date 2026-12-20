@@ -1,4 +1,4 @@
-// FDAM VCV Rack plugin: init and panel text.
+// d0pe.labs VCV Rack plugin: init, FDAM's settings, panel text.
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin.hpp"
 
@@ -45,6 +45,7 @@ void init(Plugin* p) {
 	pluginInstance = p;
 	fdamSettings().load();
 	p->addModel(modelFdam);
+	p->addModel(modelMinotaur);
 }
 
 void PanelLabel::draw(const DrawArgs& args) {
@@ -63,7 +64,7 @@ PanelLabel* addLabel(app::ModuleWidget* w, math::Vec centerMm, const std::string
 	l->text = text;
 	l->fontSize = fontSize;
 	l->color = color;
-	l->box.size = mm2px(math::Vec(22.f, 4.f));
+	l->box.size = mm2px(math::Vec(24.f, 4.f));
 	l->box.pos = mm2px(centerMm).minus(l->box.size.div(2));
 	w->addChild(l);
 	return l;

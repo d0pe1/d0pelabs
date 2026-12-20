@@ -1057,7 +1057,7 @@ struct MinotaurWidget : ModuleWidget {
 
 	explicit MinotaurWidget(Minotaur* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Minotaur.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "minotaur/res/Minotaur.svg")));
 		const NVGcolor white = nvgRGB(0xff, 0xff, 0xff);
 		auto big = [&](float x, float y, int id, const char* label) {
 			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x, y)), module, id));

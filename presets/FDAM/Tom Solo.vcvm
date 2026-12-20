@@ -1,5 +1,5 @@
 {
- "plugin": "FDAM",
+ "plugin": "d0pelabs",
  "model": "FDAM",
  "version": "2.0.0",
  "params": [
@@ -128,67 +128,67 @@
    "id": 30
   },
   {
-   "value": 0,
+   "value": 0.0,
    "id": 31
   },
   {
-   "value": 0,
+   "value": 0.5,
    "id": 32
   },
   {
-   "value": 0,
+   "value": 0.0,
    "id": 33
   },
   {
-   "value": 0,
+   "value": 1.0,
    "id": 34
   },
   {
-   "value": 0,
+   "value": 0.0,
    "id": 35
   },
   {
-   "value": 0,
+   "value": 0.25,
    "id": 36
   },
   {
-   "value": 0,
+   "value": 0.0,
    "id": 37
   },
   {
-   "value": 0,
+   "value": 0.58,
    "id": 38
   },
   {
-   "value": 0,
+   "value": 0.0,
    "id": 39
   },
   {
-   "value": 0,
+   "value": 0.5,
    "id": 40
   },
   {
-   "value": 0,
+   "value": 0.0,
    "id": 41
   },
   {
-   "value": 0,
+   "value": 1.0,
    "id": 42
   },
   {
-   "value": 0,
+   "value": 0.0,
    "id": 43
   },
   {
-   "value": 0,
+   "value": 0.25,
    "id": 44
   },
   {
-   "value": 0,
+   "value": 0.75,
    "id": 45
   },
   {
-   "value": 0,
+   "value": 0.42,
    "id": 46
   },
   {
