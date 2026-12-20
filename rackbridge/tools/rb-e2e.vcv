@@ -14,23 +14,23 @@
       "pos": [0, 0]
     },
     {
-      "id": 2, "plugin": "rackbridge", "model": "Recv", "version": "2.0.0",
+      "id": 2, "plugin": "d0pelabs", "model": "Recv", "version": "2.0.0",
       "params": [{ "id": 0, "value": 1.0 }, { "id": 1, "value": 1.5 }, { "id": 2, "value": 1.0 }],
       "data": { "logStats": true },
       "pos": [10, 0]
     },
     {
-      "id": 3, "plugin": "rackbridge", "model": "Send", "version": "2.0.0",
+      "id": 3, "plugin": "d0pelabs", "model": "Send", "version": "2.0.0",
       "params": [{ "id": 0, "value": 2.0 }],
       "pos": [20, 0]
     },
     {
-      "id": 4, "plugin": "rackbridge", "model": "Link", "version": "2.0.0",
+      "id": 4, "plugin": "d0pelabs", "model": "Link", "version": "2.0.0",
       "params": [{ "id": 0, "value": 0.0 }, { "id": 1, "value": 2.0 }, { "id": 2, "value": 4.0 }, { "id": 3, "value": 0.0 }, { "id": 4, "value": 1.0 }],
       "pos": [28, 0]
     },
     {
-      "id": 5, "plugin": "rackbridge", "model": "Send", "version": "2.0.0",
+      "id": 5, "plugin": "d0pelabs", "model": "Send", "version": "2.0.0",
       "params": [{ "id": 0, "value": 3.0 }],
       "pos": [38, 0]
     }

@@ -36,7 +36,7 @@
     },
     {
       "id": 2,
-      "plugin": "rackbridge",
+      "plugin": "d0pelabs",
       "model": "Recv",
       "version": "2.0.0",
       "params": [
@@ -63,7 +63,7 @@
     },
     {
       "id": 3,
-      "plugin": "rackbridge",
+      "plugin": "d0pelabs",
       "model": "Send",
       "version": "2.0.0",
       "params": [
@@ -79,7 +79,7 @@
     },
     {
       "id": 4,
-      "plugin": "rackbridge",
+      "plugin": "d0pelabs",
       "model": "Link",
       "version": "2.0.0",
       "params": [
@@ -111,7 +111,7 @@
     },
     {
       "id": 5,
-      "plugin": "rackbridge",
+      "plugin": "d0pelabs",
       "model": "Send",
       "version": "2.0.0",
       "params": [
