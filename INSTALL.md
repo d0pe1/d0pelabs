@@ -59,6 +59,11 @@ show up twice in the module browser. A patch saved with them names the old plugi
 `tools/migrate_patch.sh` writes a converted copy (it never changes the original). The
 rackbridge DAW plug-ins did not change; keep the ones you have.
 
+## Stuck?
+
+[Open an issue](https://github.com/d0pe1/d0pelabs/issues/new/choose) ("Question or help"),
+no question is too small.
+
 ## Manuals
 
 - FDAM: [fdam/docs/MANUAL.md](fdam/docs/MANUAL.md)

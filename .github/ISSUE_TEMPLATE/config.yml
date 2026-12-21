@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to install (Rack plugin and DAW plug-ins)
+    url: https://github.com/d0pe1/d0pelabs/blob/main/INSTALL.md
+    about: The Library, the .vcvplugin by hand, the VST3 folder, the first connection.
+  - name: FDAM manual
+    url: https://github.com/d0pe1/d0pelabs/blob/main/fdam/docs/MANUAL.md
+    about: Every control, mode and lock lane.
+  - name: MINOTAUR manual
+    url: https://github.com/d0pe1/d0pelabs/blob/main/minotaur/README.md
+    about: Sequencers, step editor, engines and the ENGINE column.
+  - name: rackbridge manual (SEND, RECV, LINK, CLOCKS, VOICE)
+    url: https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md
+    about: Recipes, every module and DAW plug-in, troubleshooting.

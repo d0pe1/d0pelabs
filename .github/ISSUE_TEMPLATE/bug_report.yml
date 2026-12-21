@@ -1,0 +1,81 @@
+name: Bug report
+description: Something doesn't work, sounds wrong, drops out or crashes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Every report helps, even a short one. If you can, attach a
+        small patch (.vcv) or preset (.vcvm) that shows the problem: drag it into the
+        text box below.
+  - type: dropdown
+    id: module
+    attributes:
+      label: Which module?
+      multiple: true
+      options:
+        - FDAM
+        - MINOTAUR
+        - SEND
+        - RECV
+        - LINK
+        - CLOCKS
+        - VOICE
+        - rackbridge DAW plug-in (Receive, Send, MIDI, I/O)
+        - Installing / the plugin as a whole
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps from a fresh module (or a factory preset) to the problem. "It happens sometimes" is fine too.
+      placeholder: |
+        1. Add MINOTAUR, load the "03 FM bells" preset
+        2. Click source 2's engine until it says MODAL
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: d0pe.labs version
+      description: Rack's module browser or Library menu shows it, e.g. 2.1.0
+    validations:
+      required: true
+  - type: input
+    id: rack
+    attributes:
+      label: VCV Rack version and edition
+      placeholder: e.g. 2.6.6 Free, or Pro as a plug-in in a DAW
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS (Apple silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: daw
+    attributes:
+      label: DAW and audio setup (rackbridge only)
+      placeholder: e.g. Ableton Live 12.4; 48 kHz; Rack at 256 samples, Live at 128
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: |
+        Screenshots, a recording, the right-click settings you used (Character, models,
+        oversampling, sequencer mode ...). For a crash: Rack's log.txt (Help > Open user folder).
+        rackbridge: the read-only values (RECV's menu; Receive/Send Status, Latency, Drift, Underruns).

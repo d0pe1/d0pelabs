@@ -1,0 +1,23 @@
+name: Idea or wish
+description: A feature, sound, mode or workflow you'd like
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: module
+    attributes:
+      label: For which module?
+      multiple: true
+      options:
+        - FDAM
+        - MINOTAUR
+        - SEND / RECV / VOICE / DAW plug-ins (rackbridge)
+        - LINK / CLOCKS
+        - A new module
+        - Something else
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe the sound or the workflow. What you'd make with it helps most.
+    validations:
+      required: true

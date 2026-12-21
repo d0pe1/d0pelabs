@@ -30,6 +30,12 @@ saved patch names the plugin, so old patches look for "FDAM", "MINOTAUR" or "rac
 `tools/migrate_patch.sh` writes a converted copy of a patch (it never changes the original);
 the old plugins can stay installed side by side while you convert.
 
+## Bugs, ideas, questions
+
+Please [open an issue](https://github.com/d0pe1/d0pelabs/issues/new/choose): a bug, a
+sound or feature you'd like, or a question about how something works. Short reports are
+welcome; a small patch (.vcv) that shows the problem helps most.
+
 ## Build
 
 ```sh
