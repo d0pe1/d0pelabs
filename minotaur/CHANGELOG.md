@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## d0pe.labs 2.1.0 (2026-12-21)
+
+No sound changes: every patch and preset plays as before (all eight presets and every
+engine render bit for bit as in 2.0).
+
+- **Engines are parameters.** Each source slot's engine and all its settings (VA wave and
+  pulse width; FM algorithm, feedback, ratios, levels, decays; modal material, modes,
+  decay, damping, brightness, inharmonicity; wavetable position) and CHARACTER are
+  parameters 50-102: host automation, presets and agents reach them. The right-click
+  entries set the same parameters.
+- **ENGINE column** (panel now 56 HP): per source, the engine name as a click switch and
+  two macro knobs with CV jacks (1A / 1B / 2A / 2B CV). The macros are offsets that follow
+  the engine: VA pulse width / wave, FM modulator index / feedback, modal brightness /
+  decay, wavetable position.
+- **Locks** can hold either source's engine and both macros per step.
+- The patch still stores the settings as before, so d0pe.labs 2.0 opens a 2.1 patch; a 2.0
+  patch loads its settings into the new parameters.
+
+## d0pe.labs 2.0.0 (2026-12-20)
 
 - **MIDI input** (right-click): clock, Start / Continue / Stop, song position 0, note-on
   as the quantizer root, with the Labyrinth's precedence (CLOCK jack > MIDI > TEMPO).

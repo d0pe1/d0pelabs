@@ -36,7 +36,7 @@ struct PresetRender {
 // module defaults given here.
 inline bool renderPreset(json_t* vcvm, double seconds, double sampleRate, PresetRender& r, uint64_t seed = 1) {
 	float k[pid::COUNT];
-	for (int i = 0; i < pid::COUNT; i++) k[i] = kParamDefaults[i];
+	for (int i = 0; i < pid::COUNT; i++) k[i] = paramDefault(i);
 	if (!json_is_object(vcvm)) {
 		r.error = "not a module preset";
 		return false;
@@ -62,6 +62,7 @@ inline bool renderPreset(json_t* vcvm, double seconds, double sampleRate, Preset
 		}
 	}
 	if (r.tweak) r.tweak(menu, k);
+	knobsFromMenu(menu, k); // the stored settings win over the engine parameters, as in the module (2.1)
 	Sequencer& q = inst.engine.seq;
 	q.setChain(k[pid::CHAIN] > 0.5f);
 	for (int h = 0; h < 2; h++) {

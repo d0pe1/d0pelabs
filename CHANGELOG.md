@@ -3,6 +3,19 @@
 Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG.md`,
 `minotaur/CHANGELOG.md`, `rackbridge/CHANGELOG.md`.
 
+## 2.1.0 (2026-12-21)
+
+Sound modes become parameters: mappable, automatable, lockable per step and reachable by
+agents. No sound changes; patches and presets play as before, and 2.0 still opens 2.1
+patches.
+
+- FDAM: VCO models, 1>2 interaction, ABUSE algorithm and position, filter model and
+  Character are parameters; the orange mode names on the panel are click switches; lock
+  lanes can aim at them.
+- MINOTAUR: each source's engine and all its settings, and CHARACTER, are parameters. A new
+  ENGINE column (panel 52 → 56 HP) has the engine switch and two macro knobs per source,
+  with CV jacks; the macros follow the engine. Engines and macros can be locked per step.
+
 ## 2.0.0 (2026-12-20)
 
 The first release of the combined plugin. The VCV Library lists one plugin per brand, so the

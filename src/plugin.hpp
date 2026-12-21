@@ -32,6 +32,20 @@ struct PanelLabel : widget::Widget {
 	NVGcolor color = nvgRGB(0xd8, 0xd8, 0xd8);
 	void draw(const DrawArgs& args) override;
 };
+// A switch parameter shown as panel text (a mode name). Click steps to the next value and wraps;
+// right-click is Rack's parameter menu, and MIDI-Map and other mappers learn it like any switch.
+// `get` gives the text (default: the parameter's display value).
+struct TextSwitch : app::Switch {
+	std::function<std::string()> get;
+	float fontSize = 4.2f;
+	NVGcolor color = nvgRGB(0xff, 0x9a, 0x4a);
+	void draw(const DrawArgs& args) override;
+	void onDragStart(const DragStartEvent& e) override;
+};
+// Centered on `centerMm`, `sizeMm` big (the click area).
+TextSwitch* addTextSwitch(app::ModuleWidget* w, math::Vec centerMm, math::Vec sizeMm, engine::Module* module, int paramId,
+                          std::function<std::string()> get = nullptr, float fontSize = 4.2f);
+
 // Centered on `centerMm`.
 PanelLabel* addLabel(app::ModuleWidget* w, math::Vec centerMm, const std::string& text, float fontSize = 6.f,
                      NVGcolor color = nvgRGB(0xd8, 0xd8, 0xd8));

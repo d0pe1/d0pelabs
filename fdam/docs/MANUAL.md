@@ -85,10 +85,15 @@ FDAM has two oscillators (VCO 1 and VCO 2). They are the raw tone of the drum.
   none, or only VCO 2. Hover the switch to see the setting. With *none*, every
   step has the same pitch.
 
-#### Oscillator models (right-click → *VCO 1 model* / *VCO 2 model*)
+#### Oscillator models (click the name under SHAPE, or right-click → *VCO 1 model* / *VCO 2 model*)
 
 Each oscillator can run one of four engines. The panel shows the current one
-under its SHAPE knob.
+under its SHAPE knob; click that orange name to step to the next engine. The
+other orange names work the same way: the 1>2 mode under 1>2 MOD, the ABUSE
+algorithm and PRE/POST under ABUSE, the filter model under CUTOFF. All of them,
+and Character, are parameters: MIDI-Map learns them (click the name while
+MIDI-Map is learning), Live or a host can automate them, and a lock lane can
+change them per step (see the locks section).
 
 - **Classic**: sine, triangle, saw, square, pulse (as described above).
 - **Phase distortion**: starts as a pure sine; turning SHAPE up bends it into a
@@ -221,7 +226,10 @@ To make step 5 darker than the others:
 
 To aim a lane at something else: right-click → *Lock lanes* → *Lane A target*.
 You can lock pitch, shapes, decays, levels, resonance, the 1>2 MOD amount,
-ABUSE and more. *Clear all locks* in the same menu removes every lock.
+ABUSE and more, and the modes too: a VCO model, the 1>2 mode, the ABUSE
+algorithm or position, the filter model. On a mode lane the step knob picks the
+mode (its tooltip names it), so a kick step and a metal step can live in one
+pattern. *Clear all locks* in the same menu removes every lock.
 
 The default lanes are A = cutoff, B = VCO 2 shape, C = VCA decay, D = 1>2 MOD.
 
@@ -323,6 +331,9 @@ same clock and reset.
 ---
 
 ## 9. The right-click menu
+
+The mode entries (Character, Filter model, VCO models, 1 > 2 interaction, ABUSE
+algorithm and position) set the same parameters as the panel's orange names.
 
 | Entry | What it does |
 |---|---|

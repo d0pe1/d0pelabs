@@ -13,6 +13,18 @@
 #include <minotaur/voice.hpp>
 
 namespace minotaur {
+// 2.1: each source slot's engine settings are parameters, one block per slot (offsets here).
+// MACRO A / B are bipolar offsets on two of the engine's settings (see engineMacroNames()).
+namespace eng {
+enum : int {
+	KIND, MACRO_A, MACRO_B,
+	VA_WAVE, VA_PW,
+	FM_ALGO, FM_FB, FM_RATIO, FM_LEVEL = FM_RATIO + 4, FM_DECAY = FM_LEVEL + 4,
+	MODAL_MAT = FM_DECAY + 4, MODAL_MODES, MODAL_DECAY, MODAL_DAMP, MODAL_BRIGHT, MODAL_STRETCH,
+	WT_POS,
+	STRIDE
+};
+} // namespace eng
 namespace pid {
 enum : int {
 	VCO_FREQ, VCO_EG, VCO_SEQ, MOD_FREQ, MOD_EG, MOD_SEQ, FM,
@@ -24,14 +36,34 @@ enum : int {
 	FLIP1, FLIP2, SHIFT1, SHIFT2,
 	TEMPO, RUN, RESET, ADVANCE, CHAIN, SAVE, RECALL, TRIGGER,
 	SCALE, ROOT,
+	ENG1, ENG2 = ENG1 + eng::STRIDE, // source 1 / source 2 engine blocks (2.1)
+	CHARACTER = ENG2 + eng::STRIDE,   // Clean / Analog / Worn (2.1; was menu-only)
 	COUNT
 };
 } // namespace pid
+inline int engParam(int slot, int field) { return (slot ? pid::ENG2 : pid::ENG1) + field; }
 
-// The sound knobs a step can lock (VCO_FREQ .. EG_MIX), and each one's range: a lock value
-// 0..65535 spans it.
-constexpr int kLockableParams = pid::EG_MIX + 1;
+// The knobs a step can lock: the sound knobs (VCO_FREQ .. EG_MIX) and, since 2.1, each source's
+// engine and two macros. A lock value 0..65535 spans the parameter's range.
+inline bool isLockable(int id) {
+	if (id >= 0 && id <= pid::EG_MIX) return true;
+	for (int s = 0; s < 2; s++)
+		if (id == engParam(s, eng::KIND) || id == engParam(s, eng::MACRO_A) || id == engParam(s, eng::MACRO_B)) return true;
+	return false;
+}
 inline void paramRange(int id, float& lo, float& hi) {
+	for (int s = 0; s < 2; s++) {
+		if (id == engParam(s, eng::KIND)) {
+			lo = 0.f;
+			hi = 6.f; // SourceKind: Off .. Wavetable
+			return;
+		}
+		if (id == engParam(s, eng::MACRO_A) || id == engParam(s, eng::MACRO_B)) {
+			lo = -1.f;
+			hi = 1.f;
+			return;
+		}
+	}
 	switch (id) {
 		case pid::VCO_EG: case pid::MOD_EG: case pid::FOLD_EG: case pid::BIAS: case pid::CUTOFF_EG:
 			lo = -1.f;
@@ -55,8 +87,8 @@ inline float lockToValue(int id, uint16_t v) {
 // Parameter locks while a sequence plays: which sound knobs are held, by which head, at what.
 // A head's locks hold until its next played step (spec §9); Classic ignores locks.
 struct LockTable {
-	int8_t owner[kLockableParams];
-	float value[kLockableParams] = {};
+	int8_t owner[pid::COUNT];
+	float value[pid::COUNT] = {};
 	LockTable() {
 		for (int8_t& o : owner) o = -1;
 	}
@@ -72,20 +104,21 @@ struct LockTable {
 			const Step& st = q.stepAt(h, o.tick[h].play);
 			for (int k = 0; k < kLocks; k++) {
 				const int p = st.lockParam[k];
-				if (p >= kLockableParams) continue;
+				if (!isLockable(p)) continue;
 				owner[p] = int8_t(h);
 				value[p] = lockToValue(p, st.lockVal[k]);
 			}
 		}
 	}
-	float get(int id, float knob) const { return (id < kLockableParams && owner[id] >= 0) ? value[id] : knob; }
+	float get(int id, float knob) const { return (id >= 0 && id < pid::COUNT && owner[id] >= 0) ? value[id] : knob; }
 };
 
 constexpr float kTempoMinHz = 0.5f, kTempoRatio = 80.f; // 0.5 .. 40 steps/s
 constexpr float kTempoDefault = 0.6327f;                // 8 steps/s = 120 BPM in 16ths
 
-// Every knob's default, as src/Minotaur.cpp configures it.
-constexpr float kParamDefaults[pid::COUNT] = {
+// The panel knobs' defaults (IDs below ENG1), as src/Minotaur.cpp configures them; paramDefault()
+// has every parameter's.
+constexpr float kParamDefaults[pid::ENG1] = {
     0.5f, 0.f, 0.f, 0.5f, 0.f, 0.f, 0.f,     // VCO .. FM
     0.5f, 0.f, 0.f, 0.f, 0.5f,               // levels, noise tone
     0.f, 0.f, 0.f, 0.f,                      // fold
@@ -95,6 +128,123 @@ constexpr float kParamDefaults[pid::COUNT] = {
     0.f, 0.f, 0.f, 0.f,                      // flip, shift
     kTempoDefault, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, // tempo .. trigger
     2.f, 0.f};                               // scale (Major), root
+
+// ---- the engine parameters (2.1) and the saved right-click settings --------------------------
+// The patch JSON keeps the engine settings in MenuSettings (state_json.hpp, unchanged since 2.0),
+// so older versions and presets still read them; the parameters mirror them: knobsFromMenu() on
+// load, menuFromKnobs() on save. The macros are not saved there (they are knobs).
+inline void knobsFromMenu(const MenuSettings& m, float* k) {
+	for (int s = 0; s < 2; s++) {
+		float* e = k + engParam(s, 0);
+		e[eng::KIND] = float(int(m.source[s]));
+		e[eng::VA_WAVE] = float(int(m.vaWave[s]));
+		e[eng::VA_PW] = m.vaPw[s];
+		const FmParams& f = m.fm[s];
+		e[eng::FM_ALGO] = float(f.algo);
+		e[eng::FM_FB] = f.feedback;
+		for (int o = 0; o < 4; o++) {
+			e[eng::FM_RATIO + o] = float(f.ratio[o]);
+			e[eng::FM_LEVEL + o] = f.level[o];
+			e[eng::FM_DECAY + o] = f.decay[o];
+		}
+		const ModalParams& d = m.modal[s];
+		e[eng::MODAL_MAT] = float(d.material);
+		e[eng::MODAL_MODES] = float(d.modes);
+		e[eng::MODAL_DECAY] = d.decay;
+		e[eng::MODAL_DAMP] = d.damping;
+		e[eng::MODAL_BRIGHT] = d.brightness;
+		e[eng::MODAL_STRETCH] = d.stretch;
+		e[eng::WT_POS] = m.wtPos[s];
+	}
+	k[pid::CHARACTER] = float(int(m.character));
+}
+inline int knobIndex(float v, int lo, int hi) {
+	const int i = int(std::lround(v));
+	return i < lo ? lo : (i > hi ? hi : i);
+}
+inline void menuFromKnobs(const float* k, MenuSettings& m) {
+	for (int s = 0; s < 2; s++) {
+		const float* e = k + engParam(s, 0);
+		m.source[s] = SourceKind(knobIndex(e[eng::KIND], 0, 6));
+		m.vaWave[s] = VaWave(knobIndex(e[eng::VA_WAVE], 0, 3));
+		m.vaPw[s] = e[eng::VA_PW];
+		FmParams& f = m.fm[s];
+		f.algo = uint8_t(knobIndex(e[eng::FM_ALGO], 0, kFmAlgoCount - 1));
+		f.feedback = e[eng::FM_FB];
+		for (int o = 0; o < 4; o++) {
+			f.ratio[o] = uint8_t(knobIndex(e[eng::FM_RATIO + o], 0, kFmRatioCount - 1));
+			f.level[o] = e[eng::FM_LEVEL + o];
+			f.decay[o] = e[eng::FM_DECAY + o];
+		}
+		ModalParams& d = m.modal[s];
+		d.material = uint8_t(knobIndex(e[eng::MODAL_MAT], 0, kModalMaterials - 1));
+		d.modes = uint8_t(knobIndex(e[eng::MODAL_MODES], 8, 32));
+		d.decay = e[eng::MODAL_DECAY];
+		d.damping = e[eng::MODAL_DAMP];
+		d.brightness = e[eng::MODAL_BRIGHT];
+		d.stretch = e[eng::MODAL_STRETCH];
+		m.wtPos[s] = e[eng::WT_POS];
+	}
+	m.character = Character(knobIndex(k[pid::CHARACTER], 0, 2));
+}
+// Every parameter's default: the panel table, the engine settings of a fresh MenuSettings,
+// macros at 0.
+inline float paramDefault(int id) {
+	static const struct Table {
+		float v[pid::COUNT] = {};
+		Table() {
+			for (int i = 0; i < pid::ENG1; i++) v[i] = kParamDefaults[i];
+			knobsFromMenu(MenuSettings(), v);
+		}
+	} t;
+	return id >= 0 && id < pid::COUNT ? t.v[id] : 0.f;
+}
+
+// What each source's MACRO A / B moves, by engine ("" = nothing for this engine).
+inline const char* engineMacroName(SourceKind kind, int macro) {
+	switch (kind) {
+		case SourceKind::Va: return macro ? "Wave" : "Pulse width";
+		case SourceKind::Fm: return macro ? "Feedback" : "Modulator index";
+		case SourceKind::Modal: return macro ? "Decay" : "Brightness";
+		case SourceKind::Wavetable: return macro ? "" : "Position";
+		default: return "";
+	}
+}
+// The engine settings of slot s from its parameters, with MACRO A / B (bipolar, already summed
+// with their CV and locks) added. A macro at 0 leaves the setting exactly as stored.
+inline void engineFromKnobs(const float* k, int s, VoiceParams& vp) {
+	const float* e = k + engParam(s, 0);
+	auto add = [](float v, float macro, float span, float lo, float hi) {
+		if (macro == 0.f) return v;
+		v += macro * span;
+		return v < lo ? lo : (v > hi ? hi : v);
+	};
+	const SourceKind kind = SourceKind(knobIndex(e[eng::KIND], 0, 6));
+	const float A = e[eng::MACRO_A], B = e[eng::MACRO_B];
+	vp.source[s] = kind;
+	int wave = knobIndex(e[eng::VA_WAVE], 0, 3);
+	if (kind == SourceKind::Va && B != 0.f) wave = knobIndex(float(wave) + B * 3.f, 0, 3);
+	vp.vaWave[s] = VaWave(wave);
+	vp.vaPw[s] = kind == SourceKind::Va ? add(e[eng::VA_PW], A, 0.45f, 0.05f, 0.95f) : e[eng::VA_PW];
+	FmParams& f = vp.fm[s];
+	f.algo = uint8_t(knobIndex(e[eng::FM_ALGO], 0, kFmAlgoCount - 1));
+	f.feedback = kind == SourceKind::Fm ? add(e[eng::FM_FB], B, 1.f, 0.f, 1.f) : e[eng::FM_FB];
+	const uint8_t carriers = kFmAlgos[f.algo].carriers;
+	for (int o = 0; o < 4; o++) {
+		f.ratio[o] = uint8_t(knobIndex(e[eng::FM_RATIO + o], 0, kFmRatioCount - 1));
+		const bool modulator = !(carriers & (1 << o));
+		f.level[o] = (kind == SourceKind::Fm && modulator) ? add(e[eng::FM_LEVEL + o], A, 1.f, 0.f, 1.f) : e[eng::FM_LEVEL + o];
+		f.decay[o] = e[eng::FM_DECAY + o];
+	}
+	ModalParams& d = vp.modal[s];
+	d.material = uint8_t(knobIndex(e[eng::MODAL_MAT], 0, kModalMaterials - 1));
+	d.modes = uint8_t(knobIndex(e[eng::MODAL_MODES], 8, 32));
+	d.decay = kind == SourceKind::Modal ? add(e[eng::MODAL_DECAY], B, 1.f, 0.f, 1.f) : e[eng::MODAL_DECAY];
+	d.damping = e[eng::MODAL_DAMP];
+	d.brightness = kind == SourceKind::Modal ? add(e[eng::MODAL_BRIGHT], A, 1.f, 0.f, 1.f) : e[eng::MODAL_BRIGHT];
+	d.stretch = e[eng::MODAL_STRETCH];
+	vp.wtPos[s] = kind == SourceKind::Wavetable ? add(e[eng::WT_POS], A, 1.f, 0.f, 1.f) : e[eng::WT_POS];
+}
 
 // k: every knob's value (locks already resolved), indexed by pid. corruptCv: the CORRUPT
 // jacks in volts (0 when unpatched).
@@ -112,15 +262,9 @@ inline void seqParamsFromKnobs(const float* k, const float corruptCv[2], const M
 }
 
 inline void voiceParamsFromKnobs(const float* k, const MenuSettings& m, VoiceParams& vp) {
-	vp.source[0] = m.source[0];
-	vp.source[1] = m.source[1];
-	for (int i = 0; i < 2; i++) {
-		vp.vaWave[i] = m.vaWave[i];
-		vp.vaPw[i] = m.vaPw[i];
-		vp.fm[i] = m.fm[i];
-		vp.modal[i] = m.modal[i];
-		vp.wtPos[i] = m.wtPos[i]; // the bank pointer is the caller's (the module loads the file)
-	}
+	// The engines come from their parameters (2.1); the wavetable bank pointer is the caller's
+	// (the module loads the file).
+	for (int s = 0; s < 2; s++) engineFromKnobs(k, s, vp);
 	vp.vcoFreq = k[pid::VCO_FREQ];
 	vp.vcoEg1Amt = k[pid::VCO_EG];
 	vp.vcoSeqAmt = k[pid::VCO_SEQ];
@@ -157,7 +301,7 @@ inline void voiceParamsFromKnobs(const float* k, const MenuSettings& m, VoicePar
 	vp.uMix1Lvl = k[pid::UMIX_LVL];
 	vp.eg1Decay = k[pid::EG1_DECAY];
 	vp.eg2Decay = k[pid::EG2_DECAY];
-	vp.character = m.character;
+	vp.character = Character(knobIndex(k[pid::CHARACTER], 0, 2));
 	vp.seed = m.unitSeed;
 	vp.oversample = m.oversample;
 	vp.limiter = m.limiter;

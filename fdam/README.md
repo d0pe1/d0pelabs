@@ -15,7 +15,12 @@ overview.
 
 ## The voice
 
-Signal flow, left to right on the panel:
+Signal flow, left to right on the panel. The orange names on the panel (the VCO
+models under SHAPE, the 1>2 mode, the ABUSE algorithm and PRE/POST, the filter
+model under CUTOFF) are switches: click one to step to the next mode. Each is a
+parameter, as is *Character*, so MIDI-Map can learn it, a host or Live can
+automate it, a step can lock it (below) and an agent sets it like any knob. The
+right-click entries set the same parameters.
 
 - **Two oscillators**, each with FREQ (ten octaves), an EG amount from the
   shared VCO envelope (VCO DECAY, with CURVE from a sharp exponential to a late
@@ -78,11 +83,13 @@ above it:
 The gate buttons switch steps on and off on every page. Red: the playing
 step. Green: gate on. Blue: the step carries a lock.
 
-**Parameter locks.** Each of the four lanes aims at one synth knob
+**Parameter locks.** Each of the four lanes aims at one synth knob or mode
 (right-click, *Lock lanes*; defaults: cutoff, VCO 2 shape, VCA decay, 1>2 depth).
 A step's lock knob turned fully left is *off*; anywhere else it replaces the
-target knob, across its whole range, while that step plays. *Clear all locks*
-resets every lane.
+target knob, across its whole range, while that step plays. Aimed at a mode
+(VCO model, 1>2 mode, ABUSE algorithm or position, filter model), the lock knob
+picks one, and its tooltip names it: one sequence can play a different drum on
+every step. *Clear all locks* resets every lane.
 
 ## Wavetables
 
@@ -112,9 +119,11 @@ Neuro Hit, Comb Zap, Crushed Hats, Techno Perc. `tools/make_presets.py` builds t
 ## For agents (rack-mcp)
 
 Every step value is a parameter, so patterns, probabilities, ratchets and locks
-are plain `set_parameter` operations. Models, interactions, ABUSE, lock lane
-targets, wavetables and oversampling sit in the module's context menu, which
-rack-mcp's `list_context_menu` / `invoke_context_menu` reach.
+are plain `set_parameter` operations. Since 2.1 the modes are parameters too:
+179 VCO 1 model, 180 VCO 2 model, 181 1>2 interaction, 182 ABUSE algorithm,
+183 ABUSE position, 184 filter model, 185 Character. Lock lane targets,
+wavetables and anti-aliasing sit in the module's context menu, which rack-mcp's
+`list_context_menu` / `invoke_context_menu` reach.
 
 ## Layout of this repository
 

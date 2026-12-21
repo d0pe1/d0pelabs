@@ -1,20 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- MINOTAUR panel, 52 HP. Text is drawn at runtime (src/Minotaur.cpp); coordinates in mm match it. -->
-<svg xmlns="http://www.w3.org/2000/svg" width="264.16mm" height="128.5mm" viewBox="0 0 264.16 128.5">
-  <rect x="0" y="0" width="264.16" height="128.5" fill="#17181c"/>
-  <rect x="0" y="8.2" width="264.16" height="0.5" fill="#b0413e"/>
+<!-- MINOTAUR panel, 56 HP (52 + the ENGINE column, 2.1). Text is drawn at runtime (src/Minotaur.cpp); coordinates in mm match it. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="284.48mm" height="128.5mm" viewBox="0 0 284.48 128.5">
+  <rect x="0" y="0" width="284.48" height="128.5" fill="#17181c"/>
+  <rect x="0" y="8.2" width="284.48" height="0.5" fill="#b0413e"/>
   <!-- voice band: sources | mixer | VCW | VCF | out -->
   <rect x="2" y="12.8" width="67" height="42.5" rx="1.5" fill="#1f2126"/>
   <rect x="71" y="12.8" width="41" height="42.5" rx="1.5" fill="#1f2126"/>
   <rect x="114" y="12.8" width="37" height="42.5" rx="1.5" fill="#22252a"/>
   <rect x="153" y="12.8" width="45" height="42.5" rx="1.5" fill="#1f2126"/>
   <rect x="200" y="12.8" width="62.16" height="42.5" rx="1.5" fill="#22252a"/>
+  <rect x="264.16" y="12.8" width="18.32" height="42.5" rx="1.5" fill="#1f2126"/>
   <!-- sequencer band -->
-  <rect x="2" y="57" width="260.16" height="38.5" rx="1.5" fill="#1b1d21"/>
+  <rect x="2" y="57" width="280.48" height="38.5" rx="1.5" fill="#1b1d21"/>
   <rect x="64.5" y="59.6" width="135" height="25.8" rx="1.2" fill="#121316"/>
   <!-- jacks -->
-  <rect x="2" y="97" width="260.16" height="28.6" rx="1.5" fill="#202328"/>
+  <rect x="2" y="97" width="280.48" height="28.6" rx="1.5" fill="#202328"/>
   <rect x="64.2" y="111.2" width="197.4" height="14" rx="1.2" fill="#3a2f2c"/>
-  <rect x="0" y="126.6" width="264.16" height="1.9" fill="#b0413e"/>
-  <rect x="0.4" y="0.4" width="263.36" height="127.7" fill="none" stroke="#3a3f47" stroke-width="0.4"/>
+  <rect x="0" y="126.6" width="284.48" height="1.9" fill="#b0413e"/>
+  <rect x="0.4" y="0.4" width="283.68" height="127.7" fill="none" stroke="#3a3f47" stroke-width="0.4"/>
 </svg>

@@ -63,6 +63,41 @@ void PanelLabel::draw(const DrawArgs& args) {
 	nvgText(args.vg, box.size.x / 2, box.size.y / 2, text.c_str(), nullptr);
 }
 
+void TextSwitch::draw(const DrawArgs& args) {
+	std::string t;
+	if (get) t = get();
+	else if (engine::ParamQuantity* pq = getParamQuantity()) t = pq->getDisplayValueString();
+	std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+	if (!font) return;
+	// A faint frame says "clickable"; brighter while hovered.
+	nvgBeginPath(args.vg);
+	nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 1.5f);
+	nvgStrokeColor(args.vg, nvgTransRGBA(color, APP->event->hoveredWidget == this ? 200 : 60));
+	nvgStrokeWidth(args.vg, 0.6f);
+	nvgStroke(args.vg);
+	nvgFontFaceId(args.vg, font->handle);
+	nvgFontSize(args.vg, fontSize);
+	nvgFillColor(args.vg, color);
+	nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+	nvgText(args.vg, box.size.x / 2, box.size.y / 2, t.c_str(), nullptr);
+}
+
+void TextSwitch::onDragStart(const DragStartEvent& e) {
+	app::Switch::onDragStart(e);
+	if (e.button == GLFW_MOUSE_BUTTON_LEFT) APP->scene->rack->setTouchedParam(this); // MIDI-Map learn
+}
+
+TextSwitch* addTextSwitch(app::ModuleWidget* w, math::Vec centerMm, math::Vec sizeMm, engine::Module* module, int paramId,
+                          std::function<std::string()> get, float fontSize) {
+	TextSwitch* s = createParam<TextSwitch>(math::Vec(), module, paramId);
+	s->box.size = mm2px(sizeMm);
+	s->box.pos = mm2px(centerMm).minus(s->box.size.div(2));
+	s->get = get;
+	s->fontSize = fontSize;
+	w->addParam(s);
+	return s;
+}
+
 PanelLabel* addLabel(app::ModuleWidget* w, math::Vec centerMm, const std::string& text, float fontSize,
                      NVGcolor color) {
 	PanelLabel* l = new PanelLabel;

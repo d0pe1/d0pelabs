@@ -208,10 +208,11 @@ int main(int argc, char** argv) {
 	int n = 0;
 	for (const Preset& p : presets()) {
 		float k[pid::COUNT];
-		for (int i = 0; i < pid::COUNT; i++) k[i] = kParamDefaults[i];
+		for (int i = 0; i < pid::COUNT; i++) k[i] = paramDefault(i);
 		for (auto& kv : p.knobs) k[kv.first] = kv.second;
 		MenuSettings m;
 		p.menu(m);
+		knobsFromMenu(m, k); // the engine parameters mirror the settings (2.1)
 		Sequencer q(1);
 		q.setMode(SeqMode::Minotaur16);
 		p.seq(q);
@@ -219,7 +220,7 @@ int main(int argc, char** argv) {
 		json_t* root = json_object();
 		json_object_set_new(root, "plugin", json_string("d0pelabs")); // the d0pe.labs plugin
 		json_object_set_new(root, "model", json_string("MINOTAUR"));
-		json_object_set_new(root, "version", json_string("2.0.0"));
+		json_object_set_new(root, "version", json_string("2.1.0")); // the plugin version whose parameters it carries
 		json_t* params = json_array();
 		for (int i = 0; i < pid::COUNT; i++) {
 			json_t* e = json_object();

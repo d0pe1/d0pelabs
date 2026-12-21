@@ -1,5 +1,18 @@
 # Changelog
 
+## d0pe.labs 2.1.0 (2026-12-21)
+
+No sound changes: every patch and preset plays as before.
+
+- The modes are parameters: VCO 1 and 2 model, 1>2 interaction, ABUSE algorithm and
+  position, filter model and Character (IDs 179-185). MIDI-Map, host automation and
+  agents reach them; the right-click entries set the same parameters.
+- The orange mode names on the panel are switches: click to step through the modes.
+- Lock lanes can aim at a mode, so a step can change the VCO model, the 1>2 mode, the
+  ABUSE algorithm or position, or the filter model.
+- The patch keeps writing the old mode keys too, so d0pe.labs 2.0 still opens a 2.1
+  patch; a 2.0 patch loads its modes into the new parameters.
+
 ## 2.0.2 (2026-12-19)
 
 No sound changes. The brand is now "d0pe.labs", so FDAM sits next to the other
