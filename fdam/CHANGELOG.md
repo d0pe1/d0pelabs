@@ -5,8 +5,8 @@
 No sound changes: every patch and preset plays as before.
 
 - The modes are parameters: VCO 1 and 2 model, 1>2 interaction, ABUSE algorithm and
-  position, filter model and Character (IDs 179-185). MIDI-Map, host automation and
-  agents reach them; the right-click entries set the same parameters.
+  position, filter model and Character (IDs 179-185). MIDI-Map and host mapping learn the
+  panel switches; agents and presets reach all seven; the right-click entries set the same parameters.
 - The orange mode names on the panel are switches: click to step through the modes.
 - Lock lanes can aim at a mode, so a step can change the VCO model, the 1>2 mode, the
   ABUSE algorithm or position, or the filter model.

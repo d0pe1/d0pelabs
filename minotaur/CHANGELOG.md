@@ -8,8 +8,8 @@ engine render bit for bit as in 2.0).
 - **Engines are parameters.** Each source slot's engine and all its settings (VA wave and
   pulse width; FM algorithm, feedback, ratios, levels, decays; modal material, modes,
   decay, damping, brightness, inharmonicity; wavetable position) and CHARACTER are
-  parameters 50-102: host automation, presets and agents reach them. The right-click
-  entries set the same parameters.
+  parameters 50-102: presets and agents reach them, and MIDI-Map and host mapping learn the
+  panel controls (engine switches, macros). The right-click entries set the same parameters.
 - **ENGINE column** (panel now 56 HP): per source, the engine name as a click switch and
   two macro knobs with CV jacks (1A / 1B / 2A / 2B CV). The macros are offsets that follow
   the engine: VA pulse width / wave, FM modulator index / feedback, modal brightness /

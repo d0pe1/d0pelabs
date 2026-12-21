@@ -123,8 +123,8 @@ Tools: [tools/tools.md](tools/tools.md).
 
   Every engine setting (wave, pulse width, FM algorithm, feedback, ratios, levels and
   decays, modal material, modes, decay, damping, brightness, inharmonicity, wavetable
-  position) and CHARACTER are parameters, so host automation, presets and agents reach
-  them; MIDI-Map learns the panel controls (engine switches, macros). A step can lock
+  position) and CHARACTER are parameters, so presets and agents reach them; MIDI-Map
+  and host mapping learn the panel controls (engine switches, macros). A step can lock
   either source's engine and both macros (*Add lock*), so one sequence can switch a slot
   from FM to modal on a single step. The patch still stores the settings as 2.0 did, so
   d0pe.labs 2.0 opens a 2.1 patch and a 2.0 patch loads into the new parameters.

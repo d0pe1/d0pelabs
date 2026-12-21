@@ -18,8 +18,9 @@ overview.
 Signal flow, left to right on the panel. The orange names on the panel (the VCO
 models under SHAPE, the 1>2 mode, the ABUSE algorithm and PRE/POST, the filter
 model under CUTOFF) are switches: click one to step to the next mode. Each is a
-parameter, as is *Character*, so MIDI-Map can learn it, a host or Live can
-automate it, a step can lock it (below) and an agent sets it like any knob. The
+parameter (as is *Character*, which has no panel switch), so MIDI-Map and Rack Pro's
+host mapping learn the panel switches (click one while learning), a step can lock
+them (below), presets keep them and an agent sets them like any knob. The
 right-click entries set the same parameters.
 
 - **Two oscillators**, each with FREQ (ten octaves), an EG amount from the

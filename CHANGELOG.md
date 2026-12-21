@@ -5,9 +5,9 @@ Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG
 
 ## 2.1.0 (2026-12-21)
 
-Sound modes become parameters: mappable, automatable, lockable per step and reachable by
-agents. No sound changes; patches and presets play as before, and 2.0 still opens 2.1
-patches.
+Sound modes become parameters: lockable per step, reachable by agents, and mappable or
+automatable where they have a panel control. No sound changes; patches and presets play as
+before, and 2.0 still opens 2.1 patches.
 
 - FDAM: VCO models, 1>2 interaction, ABUSE algorithm and position, filter model and
   Character are parameters; the orange mode names on the panel are click switches; lock

@@ -91,8 +91,8 @@ Each oscillator can run one of four engines. The panel shows the current one
 under its SHAPE knob; click that orange name to step to the next engine. The
 other orange names work the same way: the 1>2 mode under 1>2 MOD, the ABUSE
 algorithm and PRE/POST under ABUSE, the filter model under CUTOFF. All of them,
-and Character, are parameters: MIDI-Map learns them (click the name while
-MIDI-Map is learning), Live or a host can automate them, and a lock lane can
+and Character, are parameters. MIDI-Map learns the orange names (click one while
+MIDI-Map is learning), as does Rack Pro's mapping for Live; a lock lane can
 change them per step (see the locks section).
 
 - **Classic**: sine, triangle, saw, square, pulse (as described above).
