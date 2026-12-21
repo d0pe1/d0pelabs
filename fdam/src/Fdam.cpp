@@ -1099,9 +1099,13 @@ struct FdamWidget : ModuleWidget {
 			}
 		}
 
-		// Patchbay: IN | IN | OUT, nine rows.
-		const float px[3] = {214.f, 226.f, 238.f};
-		auto py = [](int r) { return 19.f + 11.4f * r; };
+		// Patchbay: IN | IN | OUT, ten rows. Columns are centred on the panel's areas
+		// (res/Fdam.svg): the patchbay is x 206.5-241.84, its OUT strip 231.8-241.84 and
+		// y 9.5-125; a jack is 8.4 mm across.
+		const float inL = 206.5f, outL = 231.8f, outR = 241.84f, inPitch = 12.f;
+		const float inMid = (inL + outL) / 2.f;
+		const float px[3] = {inMid - inPitch / 2.f, inMid + inPitch / 2.f, (outL + outR) / 2.f};
+		auto py = [](int r) { return 18.4f + 11.23f * r; };  // last jack ends 1.3 mm above the strip's end
 		const int inCol[Fdam::INPUTS_LEN] = {0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0};
 		const int inRow[Fdam::INPUTS_LEN] = {0, 1, 0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 6, 7, 8, 9, 9};
 		const char* inNames[] = {"TRIG",   "VEL",  "VCA CV", "VCA DEC", "EXT IN", "VCF DEC", "NOISE",  "VCO DEC", "VCF MOD",
@@ -1117,8 +1121,8 @@ struct FdamWidget : ModuleWidget {
 			addOutput(createOutputCentered<DarkPJ301MPort>(mm2px(p), module, i));
 			addLabel(this, Vec(p.x, p.y - 5.9f), outNames[i], 4.4f, white);
 		}
-		addLabel(this, Vec(220.f, 7.5f), "IN", 4.6f, dim);
-		addLabel(this, Vec(238.f, 7.5f), "OUT", 4.6f, white);
+		addLabel(this, Vec(inMid, 7.5f), "IN", 4.6f, dim);
+		addLabel(this, Vec(px[2], 7.5f), "OUT", 4.6f, white);
 	}
 };
 

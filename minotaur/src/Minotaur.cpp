@@ -1338,7 +1338,9 @@ struct MinotaurWidget : ModuleWidget {
 		                       {Minotaur::VCO_OUTPUT, "VCO"}, {Minotaur::MOD_OUTPUT, "MOD"}, {Minotaur::NOISE_OUTPUT, "NOISE"},
 		                       {Minotaur::MIXER_OUTPUT, "MIXER"}, {Minotaur::VCW_OUTPUT, "VCW"}, {Minotaur::VCF_OUTPUT, "VCF"},
 		                       {Minotaur::UMIX_OUTPUT, "U MIX"}, {Minotaur::MAIN_OUTPUT, "MAIN"}};
-		auto jx = [](int slot) { return 9.f + 12.6f * float(slot); };
+		// 20 columns spread evenly over the sections above (x 2-262.16, res/Minotaur.svg),
+		// 7 mm in from both ends; the outputs' strip there spans slots 5-19 plus half a pitch.
+		auto jx = [](int slot) { return 9.f + (262.16f - 2.f - 14.f) / 19.f * float(slot); };
 		for (int i = 0; i < 20; i++) {
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(jx(i), 106.f)), module, rowA[i].id));
 			addLabel(this, Vec(jx(i), 100.5f), rowA[i].label, 4.6f, kDim);
