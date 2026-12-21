@@ -6,7 +6,7 @@ VCV Rack 2 modules by d0pe.labs, in one plugin (slug `d0pelabs`):
 | --- | --- | --- |
 | **FDAM** | An analog-style percussion voice with a 16-step sequencer: two oscillators with four models each (wavetables from WAV files included), six cross-modulation modes, a multimode filter, three envelopes, an ABUSE destruction stage, probability, ratchets and parameter locks. | [fdam/docs/MANUAL.md](fdam/docs/MANUAL.md) |
 | **MINOTAUR** | A dual-register generative instrument: two mutating gate+voltage sequencers with play and write heads, CORRUPT, chaining into shared memory; probability, ratchets, glide, conditions and locks per step; VA, FM, modal and wavetable sources, a wavefolder and a state-variable filter in three orders, analog character, MIDI input. | [minotaur/README.md](minotaur/README.md) |
-| **SEND, RECV, LINK, CLOCKS, VOICE** (rackbridge) | Audio, MIDI and Ableton Link clock between a standalone VCV Rack and a DAW, through shared memory; the DAW side is a VST3 plug-in built from `rackbridge/vst3/` and offered as a separate download. | [rackbridge/docs/MANUAL.md](rackbridge/docs/MANUAL.md) |
+| **SEND, RECV, LINK, CLOCKS, VOICE** (rackbridge) | Audio, MIDI and Ableton Link clock between a standalone VCV Rack and a DAW, through shared memory; the DAW side is a VST3 plug-in (Windows), in the [release](https://github.com/d0pe1/d0pelabs/releases/latest) bundle. | [rackbridge/docs/MANUAL.md](rackbridge/docs/MANUAL.md) |
 
 MINOTAUR's sequencer starts from the published functional description of the Moog Labyrinth.
 It is not affiliated with or endorsed by Moog Music; no Moog code, firmware, circuits or
@@ -14,9 +14,15 @@ artwork are used.
 
 ## Install
 
-From the VCV Library once it is listed there, or download the `.vcvplugin` for your system
-from the [releases](https://github.com/d0pe1/d0pelabs/releases), put it in Rack's plugins
-folder (Help > Open user folder > plugins-*) and restart Rack.
+**[INSTALL.md](INSTALL.md)** has the steps. In short:
+
+- **Rack plugin:** from the [VCV Library](https://library.vcvrack.com/d0pelabs), or the
+  `.vcvplugin` for your system from the
+  [latest release](https://github.com/d0pe1/d0pelabs/releases/latest) into Rack's plugins
+  folder (Help > Open user folder > plugins-*), then restart Rack.
+- **DAW plug-ins** (rackbridge Receive, Send, MIDI, I/O; Windows): the
+  `d0pelabs-<version>-windows.zip` bundle on the same release holds `rackbridge.vst3`;
+  copy it into `C:\Program Files\Common Files\VST3\`. Only SEND, RECV and VOICE need them.
 
 **Coming from the separate FDAM, MINOTAUR or rackbridge plugins?** They were merged here in
 December 2026 (the VCV Library lists one plugin per brand). The modules are the same, but a

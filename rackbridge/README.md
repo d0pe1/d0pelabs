@@ -38,8 +38,8 @@ Developed and used on **Windows** with Ableton Live 12.
 ## Install
 
 Rack plugin: from the VCV Library, or the `.vcvplugin` on the
-[releases page](https://github.com/d0pe1/rackbridge/releases). DAW plug-ins: the
-`rackbridge.vst3` bundle from the same page, into `C:\Program Files\Common Files\VST3\`.
+[d0pe.labs release](https://github.com/d0pe1/d0pelabs/releases/latest). DAW plug-ins: the
+`rackbridge.vst3` folder from the Windows bundle on the same release, into `C:\Program Files\Common Files\VST3\`.
 Details in the [manual](docs/MANUAL.md#install).
 
 ## Build

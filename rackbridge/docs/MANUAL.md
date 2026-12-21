@@ -11,7 +11,7 @@ It has two halves:
   CLOCKS.
 - **VST3 plug-ins** for the DAW: rackbridge Receive, rackbridge Send, rackbridge
   MIDI and rackbridge I/O. Download them from the
-  [GitHub releases](https://github.com/d0pe1/rackbridge/releases). They are built
+  [d0pe.labs release](https://github.com/d0pe1/d0pelabs/releases/latest) (in the Windows bundle). They are built
   for Windows so far.
 
 LINK and CLOCKS need no plug-in at all: they work with any program that speaks
@@ -37,11 +37,11 @@ on-the-grid notes) rely on the host giving plug-ins its song position, as Live d
 
 ## Install
 
-**Rack side.** Add rackbridge from the VCV Library (inside Rack: Library menu), or
-download the `.vcvplugin` from the releases page and drop it into Rack's
+**Rack side.** Add d0pe.labs from the VCV Library (inside Rack: Library menu), or
+download the `.vcvplugin` from the [d0pe.labs release](https://github.com/d0pe1/d0pelabs/releases/latest) and drop it into Rack's
 `plugins-<os>-<arch>` folder (Help → Open user folder), then restart Rack.
 
-**DAW side (Windows).** Download `rackbridge.vst3` from the releases page and copy it
+**DAW side (Windows).** Unpack `d0pelabs-<version>-windows.zip` from the same release and copy the `rackbridge.vst3` folder
 into `C:\Program Files\Common Files\VST3\`. Rescan plug-ins in your DAW. Close the DAW
 before replacing an older copy.
 
