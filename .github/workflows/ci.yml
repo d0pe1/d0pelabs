@@ -1,0 +1,46 @@
+# Builds and tests the Linux plugin on every push, on the self-hosted CI host rd-ci-01, and
+# records the .vcvplugin with its sha256 as a workflow artifact. It never tags, releases or
+# publishes. Push only, no pull_request: the repository is public and no code from a fork may
+# reach the self-hosted runner. No secrets.
+name: ci
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+env:
+  # Ubuntu 24.04 with curl and CA certificates; the toolchain (g++ 13, make, jq, zstd, unzip) comes
+  # from the Ubuntu archive as it was at APT_SNAPSHOT.
+  BUILD_IMAGE: buildpack-deps:noble-curl@sha256:02a8f5c7f6c0ffcc3241a0eb1680adead4a96b9ddec0917a1b0ec0642333f8c7
+  APT_SNAPSHOT: 20261220T000000Z
+  # The Rack SDK d0pelabs targets (2.6.6), used only at this hash.
+  RACK_SDK_URL: https://vcvrack.com/downloads/Rack-SDK-2.6.6-lin-x64.zip
+  RACK_SDK_SHA256: 420da2452def7b195f98e3a0650c35f1e0f058a98a71840b4347d3d203618532
+
+jobs:
+  lin-x64:
+    runs-on: rd-ci-01
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: build (make dist) and test (make test) in the build image, in this job's own Docker
+        run: >-
+          docker run --rm -v "$PWD:$PWD" -w "$PWD"
+          -e APT_SNAPSHOT -e RACK_SDK_URL -e RACK_SDK_SHA256
+          "$BUILD_IMAGE" bash .github/ci/lin-x64.sh
+      - name: sha256 into the job summary
+        run: |
+          { echo '### lin-x64'; echo '```'; cat dist/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: d0pelabs-lin-x64
+          path: |
+            dist/*.vcvplugin
+            dist/SHA256SUMS
+          if-no-files-found: error
