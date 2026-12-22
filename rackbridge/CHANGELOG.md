@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## d0pe.labs 2.2.0 (2026-12-22)
 
 - **VOICE is polyphonic** ([#2](https://github.com/d0pe1/d0pelabs/issues/2)): right-click
   **Polyphony** 1-16 and **Polyphony mode** Rotate / Reuse / Reset / MPE, as in VCV's

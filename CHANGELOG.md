@@ -3,7 +3,7 @@
 Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG.md`,
 `minotaur/CHANGELOG.md`, `racktravox/CHANGELOG.md`, `rackbridge/CHANGELOG.md`.
 
-## Unreleased
+## 2.2.0 (2026-12-22)
 
 - New module **RACKTRAVOX**: a ten-band vocoder and filter bank with SHIFT, ROUTE, TIME and
   MEMORY ([racktravox/README.md](racktravox/README.md)).

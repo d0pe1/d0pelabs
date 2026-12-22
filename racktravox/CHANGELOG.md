@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## d0pe.labs 2.2.0 (2026-12-22)
 
 First version of RACKTRAVOX, built in stages from docs/DESIGN.md §13:
 
