@@ -170,7 +170,7 @@ static void testDubEvents() {
 // An R3 answer: a collision selects it once and does not advance twice.
 static void testAnswer() {
 	Params p = dubScene(2);
-	p.slot[4].answerShape = Sus9;
+	p.slot[4].answerShape = Sus9NoRoot;
 	auto ins = make(p);
 	Inputs in;
 	std::vector<std::pair<int, int>> seen;
@@ -178,8 +178,8 @@ static void testAnswer() {
 		const Outputs o = ins->process(in);
 		if (o.tick && (o.t % 3 == 0 || o.t % 5 == 0)) seen.push_back({int(o.t), ins->slot[4].shapeNow});
 	}
-	CHECK(seen.size() >= 4 && seen[0] == std::make_pair(0, int(Sus9)) && seen[1] == std::make_pair(3, int(Min9)) &&
-	          seen[2] == std::make_pair(5, int(Sus9)) && seen[3] == std::make_pair(6, int(Min9)),
+	CHECK(seen.size() >= 4 && seen[0] == std::make_pair(0, int(Sus9NoRoot)) && seen[1] == std::make_pair(3, int(Min9NoRoot)) &&
+	          seen[2] == std::make_pair(5, int(Sus9NoRoot)) && seen[3] == std::make_pair(6, int(Min9NoRoot)),
 	      "answers on R3");
 }
 
@@ -267,7 +267,7 @@ static void testDub() {
 		E1->process(in);
 		E2->process(in);
 	}
-	E2->p.slot[4].shape = Dom9;
+	E2->p.slot[4].shape = Dom7;
 	E2->p.transposeSemis = 7.f;
 	std::vector<float> w1, w2;
 	for (int n = 0; n < 28000; ++n) {
@@ -292,7 +292,7 @@ static void testDub() {
 static void testSafety() {
 	Params p = dubScene(5);
 	p.slot[4].copies = 7;
-	p.slot[4].shape = Min11;
+	p.slot[4].shape = Minor11;
 	p.slot[4].detuneCents = 22.f;
 	p.slot[4].width = 1.f;
 	p.feedback = 0.88f;

@@ -50,6 +50,16 @@ struct TextSwitch : app::Switch {
 TextSwitch* addTextSwitch(app::ModuleWidget* w, math::Vec centerMm, math::Vec sizeMm, engine::Module* module, int paramId,
                           std::function<std::string()> get = nullptr, float fontSize = 4.2f);
 
+// The wavetable browser FDAM and SUBMARINICON share: the folders listed in the plugin's settings
+// (FDAM.json), their subfolders as submenus, .wav files as items, long lists paged. `isCurrent`
+// ticks the loaded file; `pick` loads one.
+void appendWavetableBrowser(ui::Menu* menu, std::function<bool(const std::string&)> isCurrent,
+                            std::function<void(const std::string&)> pick);
+// The list of wavetable folders: remove one, add one (a folder dialog).
+void appendWavetableFolders(ui::Menu* menu);
+// "Serum 2 Presets/Tables" for a long folder path.
+std::string wavetableFolderLabel(const std::string& path);
+
 // Centered on `centerMm`.
 PanelLabel* addLabel(app::ModuleWidget* w, math::Vec centerMm, const std::string& text, float fontSize = 6.f,
                      NVGcolor color = nvgRGB(0xd8, 0xd8, 0xd8));

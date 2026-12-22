@@ -46,7 +46,7 @@ static void run(Instrument& ins, int n, const Inputs& in = Inputs{}) {
 // The leadAssign cost rule on the design's example: minor 9 -> sus 9 moves
 // one voice two semitones, the others stay put.
 static void testLeadAssign() {
-	const Voicing a = shapeVoicing(Min9), b = shapeVoicing(Sus9);
+	const Voicing a = shapeVoicing(Min9NoRoot), b = shapeVoicing(Sus9NoRoot);
 	int from[kMaxTones], oct[kMaxTones];
 	leadAssign(a.semi, a.id, a.count, b.semi, b.id, b.count, from, oct);
 	CHECK(from[0] == 0 && from[1] == 1 && from[2] == 2 && from[3] == 3, "identity mapping");
@@ -66,10 +66,10 @@ static void testLeadAssign() {
 // Lead in the instrument: common tones keep their phase, the moving voice glides.
 static void testLead() {
 	Params p = plain();
-	p.slot[4].shape = Min9;
+	p.slot[4].shape = Min9NoRoot;
 	p.slot[4].change = Change::Lead;
 	p.slot[4].leadGlide = 0.05f;
-	p.stepData[1][1].shape = Sus9;
+	p.stepData[1][1].shape = Sus9NoRoot;
 	auto ins = make(p);
 	run(*ins, 6000);  // samples 0..5999; step 2 strikes on sample 6000
 	SlotState& st = ins->slot[4];
@@ -94,7 +94,7 @@ static void testLead() {
 	Params b = plain();
 	b.slot[4].shape = Single;
 	b.slot[4].change = Change::Lead;
-	b.stepData[1][1].shape = Min9;
+	b.stepData[1][1].shape = Min9NoRoot;
 	b.stepData[1][2].shape = Single;
 	auto k = make(b);
 	run(*k, 6001);
@@ -155,7 +155,7 @@ static void testLearn() {
 // Strum: ranks start apart, all copies of a tone together.
 static void testStrum() {
 	Params p = plain();
-	p.slot[4].shape = Min9;
+	p.slot[4].shape = Min9NoRoot;
 	p.slot[4].copies = 3;
 	p.slot[4].strumMs = 30.f;
 	p.slot[4].strumDir = StrumDir::Up;
@@ -190,10 +190,10 @@ static void testEngines() {
 	for (Engine e : {Engine::Pm, Engine::Modal}) {
 		Params p = plain();
 		p.slot[4].engine = e;
-		p.slot[4].shape = Min9;
+		p.slot[4].shape = Min9NoRoot;
 		p.slot[4].copies = 3;
-		p.slot[4].position = 0.5724f;
-		p.slot[4].scan = 0.275f;
+		p.slot[4].pmRatio = 0.5724f;
+		p.slot[4].pmIndex = 2.2f;
 		auto ins = make(p);
 		bool ok = true;
 		double energy = 0.0;
@@ -216,7 +216,7 @@ static void testEngines() {
 	// Capacity weights: modal costs 4 per copy.
 	Params c = plain();
 	c.slot[4].engine = Engine::Modal;
-	c.slot[4].shape = Min9;
+	c.slot[4].shape = Min9NoRoot;
 	c.slot[4].copies = 7;
 	c.capacity = 48;
 	auto ci = make(c);
@@ -228,7 +228,7 @@ static void testEngines() {
 static void testExt() {
 	Params p = plain();
 	p.slot[4].engine = Engine::External;
-	p.slot[4].shape = Min9;
+	p.slot[4].shape = Min9NoRoot;
 	auto ins = make(p);
 	Inputs in;
 	in.extChannels[1] = 2;
@@ -275,7 +275,7 @@ static void testRestrike() {
 	CHECK(after == 0 && ins->nrq == 0, "stop ends them");
 	// Generations stay within four.
 	auto g = make(p);
-	g->scheduleRestrike(4, Min9, 1.f, kMaxGenerations + 1, 10.0);
+	g->scheduleRestrike(4, Min9NoRoot, 1.f, kMaxGenerations + 1, 10.0);
 	CHECK(g->nrq == 0, "no fifth generation");
 }
 

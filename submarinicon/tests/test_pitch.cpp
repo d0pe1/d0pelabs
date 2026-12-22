@@ -125,7 +125,7 @@ static std::vector<double> hz(const Voicing& v, double anchor) {
 
 static void testVoicing() {
 	// Minor 9 on A2: C3 G3 B3 E4.
-	const Voicing m9 = shapeVoicing(Min9);
+	const Voicing m9 = shapeVoicing(Min9NoRoot);
 	const auto f = hz(m9, 110.0);
 	CHECK(m9.count == 4 && near(f[0], 130.8128, 1e-3) && near(f[1], 195.9977, 1e-3) && near(f[2], 246.9417, 1e-3) &&
 	          near(f[3], 329.6276, 1e-3),
@@ -143,7 +143,7 @@ static void testVoicing() {
 	invert(neg, -1);
 	CHECK(near(hz(neg, 110.0)[1], 164.8138, 1e-3) && near(hz(neg, 110.0)[0], 130.8128, 1e-3), "negative inversion takes E4 down to E3");
 	// Minor 9 -> sus 9: one voice moves two semitones.
-	const Voicing s9 = shapeVoicing(Sus9);
+	const Voicing s9 = shapeVoicing(Sus9NoRoot);
 	int moved = 0;
 	for (int i = 0; i < 4; ++i)
 		if (!near(m9.semi[i], s9.semi[i], 1e-12)) {
@@ -152,7 +152,7 @@ static void testVoicing() {
 		}
 	CHECK(moved == 1, "one voice moves");
 	// Just minor 9 on 110 Hz.
-	const auto j = hz(shapeVoicing(JustMin9), 110.0);
+	const auto j = hz(shapeVoicing(JustMin9NoRoot), 110.0);
 	CHECK(near(j[0], 132.0, 1e-9) && near(j[1], 198.0, 1e-9) && near(j[2], 247.5, 1e-9) && near(j[3], 330.0, 1e-9), "just");
 	// Open and drop 2.
 	Voicing o = m9;
@@ -172,10 +172,10 @@ static void testVoicing() {
 }
 
 static void testResolveAndCopies() {
-	CHECK(resolveShape(Min9, Sus9, 2, 0b0110u, false, 0.f) == Sus9, "R3 in the mask answers");
-	CHECK(resolveShape(Min9, Sus9, 2, 0b0010u, false, 0.f) == Min9, "R2 alone: default");
-	CHECK(resolveShape(Min9, -1, 2, 0b0110u, false, 0.f) == Min9, "no answer shape");
-	CHECK(resolveShape(Min9, Sus9, 2, 0b0110u, true, 0.f) == 0, "patched 0 V picks bin 0");
+	CHECK(resolveShape(Min9NoRoot, Sus9NoRoot, 2, 0b0110u, false, 0.f) == Sus9NoRoot, "R3 in the mask answers");
+	CHECK(resolveShape(Min9NoRoot, Sus9NoRoot, 2, 0b0010u, false, 0.f) == Min9NoRoot, "R2 alone: default");
+	CHECK(resolveShape(Min9NoRoot, -1, 2, 0b0110u, false, 0.f) == Min9NoRoot, "no answer shape");
+	CHECK(resolveShape(Min9NoRoot, Sus9NoRoot, 2, 0b0110u, true, 0.f) == 0, "patched 0 V picks bin 0");
 	CHECK(shapeAddress(10.f) == 7 && shapeAddress(1.3f) == 1 && shapeAddress(-3.f) == 0, "address");
 	CHECK(copyPosition(0, 1) == 0.0 && copyPosition(0, 5) == -1.0 && copyPosition(2, 5) == 0.0 && copyPosition(4, 5) == 1.0,
 	      "copy positions");

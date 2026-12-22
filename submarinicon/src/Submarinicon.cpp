@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Knobs are read into Params every 16 samples (panel.hpp maps them), jacks every sample. Menu
-// settings live in the patch JSON. The slot editor shows one slot's controls at a time, but each
-// slot keeps its own stable parameters (never one "currently edited" target). Param, input,
-// output and light IDs are append-only: never reorder them.
+// settings live in the patch JSON. The slot editor shows the selected slot's controls, and only
+// those its engine and output use; every slot and engine keeps its own stable parameters, so a
+// mapping never changes meaning. Param, input, output and light IDs are append-only.
 #include "plugin.hpp"
 
 #include <submarinicon/panel.hpp>
@@ -65,6 +65,18 @@ DynLabel* addDyn(app::ModuleWidget* w, math::Vec centerMm, float widthMm, std::f
 	return l;
 }
 
+// A parent frequency knob: shows the note (with cents) and the frequency.
+struct FreqQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		const double hz = kC4 * std::pow(16.0, double(getValue()));
+		return noteName(hz) + string::f("  (%.1f Hz)", hz);
+	}
+	void setDisplayValueString(std::string s) override {
+		const double hz = std::atof(s.c_str());
+		if (hz > 0.0) setValue(parentKnobFor(hz));
+	}
+};
+
 // A denominator knob: shows "/ d" for the integer it selects.
 struct DenQuantity : ParamQuantity {
 	std::string getDisplayValueString() override { return string::f("/ %d", DivisorSelect::raw(getValue())); }
@@ -77,6 +89,9 @@ struct DenQuantity : ParamQuantity {
 };
 
 const char* const kDestNames[3] = {"Classic", "Bass", "Stab"};
+const char* const kEngineShort[kEngines] = {"DIVIDE", "SINE", "TRI", "SAW", "PULSE", "TABLE", "EXT", "OFF", "PM", "MODAL"};
+const char* const kDestShort[3] = {"CLASSIC", "BASS", "STAB"};
+const char* const kStrikeShort[kStrikeSrcs] = {"LANE A", "LANE B", "R1", "R2", "R3", "R4", "TRIG", "SILENT"};
 
 }  // namespace
 
@@ -132,7 +147,6 @@ struct Submarinicon : Module {
 	bool learnLowest = false;
 	int echoMode = 0;
 	bool restrikeInvert = false;
-	int editorPage = 0;  // UI: 0 the sixteen fields, 1 CHANGE / STRUM / LEARN
 
 	// Step memory (UI thread edits it with undo; copied to the instrument at the control rate).
 	Step steps[kLanes][kMaxSteps];
@@ -166,12 +180,12 @@ struct Submarinicon : Module {
 	Submarinicon() {
 		config(P::NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 		float d[P::NUM_PARAMS] = {};
-		const Params dub = dubScene(5);
+		const Params dub = dubTechnoScene();
 		P::fromParams(dub, d);
 		const char* gname[kGroups] = {"A", "B"};
 		for (int g = 0; g < kGroups; ++g) {
 			const int o = g * (P::B_FREQ - P::A_FREQ);
-			configParam(P::A_FREQ + o, 0.f, 1.f, d[P::A_FREQ + o], string::f("Parent %s frequency", gname[g]), " Hz", 16.f, float(kC4));
+			configParam<FreqQuantity>(P::A_FREQ + o, 0.f, 1.f, d[P::A_FREQ + o], string::f("Parent %s", gname[g]));
 			configParam<DenQuantity>(P::A_SUB1 + o, 0.f, 1.f, d[P::A_SUB1 + o], string::f("%s1 divisor", gname[g]));
 			configParam<DenQuantity>(P::A_SUB2 + o, 0.f, 1.f, d[P::A_SUB2 + o], string::f("%s2 divisor", gname[g]));
 			configSwitch(P::A_WAVE + o, 0.f, 2.f, d[P::A_WAVE + o], string::f("Wave %s", gname[g]),
@@ -193,28 +207,37 @@ struct Submarinicon : Module {
 			auto sp = [&](int f) { return P::slotParam(s, f); };
 			const std::string n = slotName(s);
 			configSwitch(sp(P::FLD_ENGINE), 0.f, float(kEngines - 1), d[sp(P::FLD_ENGINE)], n + " engine", engines);
-			configSwitch(sp(P::FLD_DEST), 0.f, 2.f, d[sp(P::FLD_DEST)], n + " destination", {"Classic", "Bass", "Stab"});
+			configSwitch(sp(P::FLD_DEST), 0.f, 2.f, d[sp(P::FLD_DEST)], n + " output",
+			             {"Classic (filter + VCA)", "Bass (mono)", "Stab (stereo, echo)"});
 			configSwitch(sp(P::FLD_CHORD), 0.f, float(kShapes - 1), d[sp(P::FLD_CHORD)], n + " chord", chords);
 			configSwitch(sp(P::FLD_ANSWER), -1.f, float(kShapes - 1), d[sp(P::FLD_ANSWER)], n + " answer chord", answers);
 			configSwitch(sp(P::FLD_ANSWER_ON), 0.f, 3.f, d[sp(P::FLD_ANSWER_ON)], n + " answer on", {"R1", "R2", "R3", "R4"});
-			configSwitch(sp(P::FLD_STRIKE), 0.f, float(kStrikeSrcs - 1), d[sp(P::FLD_STRIKE)], n + " strike source",
+			configSwitch(sp(P::FLD_STRIKE), 0.f, float(kStrikeSrcs - 1), d[sp(P::FLD_STRIKE)], n + " played by",
 			             {"Lane A", "Lane B", "R1", "R2", "R3", "R4", "Trigger", "Silent"});
 			configParam(sp(P::FLD_LIFT), 0.f, 3.f, d[sp(P::FLD_LIFT)], n + " lift")->snapEnabled = true;
 			configParam(sp(P::FLD_INVERT), -3.f, 3.f, d[sp(P::FLD_INVERT)], n + " inversion")->snapEnabled = true;
-			configSwitch(sp(P::FLD_COPIES), 0.f, 3.f, d[sp(P::FLD_COPIES)], n + " unison copies", {"1", "3", "5", "7"})->snapEnabled = true;
+			configSwitch(sp(P::FLD_COPIES), 0.f, 3.f, d[sp(P::FLD_COPIES)], n + " unison voices per note", {"1", "3", "5", "7"});
 			configParam(sp(P::FLD_DETUNE), 0.f, 50.f, d[sp(P::FLD_DETUNE)], n + " detune", " cents");
 			configParam(sp(P::FLD_WIDTH), 0.f, 1.f, d[sp(P::FLD_WIDTH)], n + " width", "%", 0.f, 100.f);
 			configParam(sp(P::FLD_SPREAD), -1.f, 1.f, d[sp(P::FLD_SPREAD)], n + " table spread across the chord");
 			configParam(sp(P::FLD_POSITION), 0.f, 1.f, d[sp(P::FLD_POSITION)], n + " table position", "%", 0.f, 100.f);
 			configParam(sp(P::FLD_SCAN), -1.f, 1.f, d[sp(P::FLD_SCAN)], n + " envelope scan");
 			configParam(sp(P::FLD_TRANSPOSE), -36.f, 36.f, d[sp(P::FLD_TRANSPOSE)], n + " transpose", " st")->snapEnabled = true;
-			configParam(sp(P::FLD_DECAY), 0.f, 1.f, d[sp(P::FLD_DECAY)], n + " strike decay", " s", 200.f, 0.02f);
+			configParam(sp(P::FLD_DECAY), 0.f, 1.f, d[sp(P::FLD_DECAY)], n + " decay", " s", 200.f, 0.02f);
 			auto sp2 = [&](int f) { return P::slot2Param(s, f); };
 			configSwitch(sp2(P::FLD2_CHANGE), 0.f, 1.f, d[sp2(P::FLD2_CHANGE)], n + " chord change",
 			             {"HIT", "LEAD"});
 			configParam(sp2(P::FLD2_LEAD_GLIDE), 0.f, 0.25f, d[sp2(P::FLD2_LEAD_GLIDE)], n + " lead glide", " ms", 0.f, 1000.f);
 			configParam(sp2(P::FLD2_STRUM), 0.f, 32.f, d[sp2(P::FLD2_STRUM)], n + " strum", " ms");
 			configSwitch(sp2(P::FLD2_STRUM_DIR), 0.f, 2.f, d[sp2(P::FLD2_STRUM_DIR)], n + " strum direction", {"UP", "DOWN", "OUT-IN"});
+			auto sp3 = [&](int f) { return P::slot3Param(s, f); };
+			configParam(sp3(P::FLD3_PM_RATIO), 0.f, 1.f, d[sp3(P::FLD3_PM_RATIO)], n + " PM ratio", ":1", 128.f, 0.125f);
+			configParam(sp3(P::FLD3_PM_INDEX), 0.f, 8.f, d[sp3(P::FLD3_PM_INDEX)], n + " PM index", " rad");
+			configParam(sp3(P::FLD3_PM_DECAY), 0.005f, 2.f, d[sp3(P::FLD3_PM_DECAY)], n + " PM index decay", " ms", 0.f, 1000.f);
+			configParam(sp3(P::FLD3_PM_FEEDBACK), 0.f, 0.8f, d[sp3(P::FLD3_PM_FEEDBACK)], n + " PM feedback");
+			configParam(sp3(P::FLD3_MATERIAL), 0.f, 1.f, d[sp3(P::FLD3_MATERIAL)], n + " material (string .. bar)", "%", 0.f, 100.f);
+			configParam(sp3(P::FLD3_STRIKE_POS), 0.f, 1.f, d[sp3(P::FLD3_STRIKE_POS)], n + " strike point", "%", 0.f, 100.f);
+			configParam(sp3(P::FLD3_DAMPING), 0.f, 1.f, d[sp3(P::FLD3_DAMPING)], n + " damping of the upper modes", "%", 0.f, 100.f);
 		}
 		configParam(P::GLIDE, 0.f, 2.f, d[P::GLIDE], "Step glide time", " ms", 0.f, 1000.f);
 		configButton(P::LEARN, "Learn the LEARN cable's chord into the selected slot");
@@ -354,19 +377,6 @@ struct Submarinicon : Module {
 		polySlot[1] = 4;
 	}
 
-	// UI thread: put a scene on the panel (params + its timing settings).
-	void applyScene(const Params& s) {
-		float v[P::NUM_PARAMS] = {};
-		P::fromParams(s, v);
-		for (int i = 0; i < P::NUM_PARAMS; ++i) params[i].setValue(v[i]);
-		for (int j = 0; j < kRhythms; ++j) phase[j] = s.rhythmPhase[j];
-		accentRhythm = s.accentRhythm;
-		meetMask = int(s.meetMask);
-		for (int l = 0; l < kLanes; ++l)
-			for (int i = 0; i < kMaxSteps; ++i) steps[l][i] = s.stepData[l][i];
-		pendingClear = true;
-	}
-
 	void onReset() override {
 		defaultSettings();
 		pendingClear = true;
@@ -400,7 +410,6 @@ struct Submarinicon : Module {
 		json_object_set_new(r, "learnLowest", json_boolean(learnLowest));
 		json_object_set_new(r, "echoMode", json_integer(echoMode));
 		json_object_set_new(r, "restrikeInvert", json_boolean(restrikeInvert));
-		json_object_set_new(r, "editorPage", json_integer(editorPage));
 		// Steps: only those that differ from the default.
 		json_t* sa = json_array();
 		for (int l = 0; l < kLanes; ++l)
@@ -474,7 +483,6 @@ struct Submarinicon : Module {
 		gb("learnLowest", learnLowest);
 		gi("echoMode", echoMode, 0, 2);
 		gb("restrikeInvert", restrikeInvert);
-		gi("editorPage", editorPage, 0, 1);
 		if (json_t* sa = json_object_get(r, "steps")) {
 			size_t k;
 			json_t* o;
@@ -826,28 +834,68 @@ struct StepKnob : RoundSmallBlackKnob {
 	}
 };
 
-// Toggles the slot editor between its two pages.
-struct PageTab : widget::OpaqueWidget {
+// The selected slot's wavetable: its name; a click opens the shared browser.
+struct TableButton : widget::OpaqueWidget {
 	Submarinicon* module = nullptr;
+	int slot = 0;
 	void draw(const DrawArgs& args) override {
-		const bool more = module && module->editorPage == 1;
 		nvgBeginPath(args.vg);
 		nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 2.f);
-		nvgFillColor(args.vg, more ? kAmber : nvgRGB(0x2a, 0x2d, 0x33));
+		nvgFillColor(args.vg, nvgRGB(0x2a, 0x2d, 0x33));
 		nvgFill(args.vg);
 		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
 		if (!font) return;
+		std::string t = "BUILT-IN";
+		NVGcolor c = kAmber;
+		if (module && !module->tablePath[slot].empty()) {
+			t = system::getStem(module->tablePath[slot]);
+			if (!module->tableError[slot].empty()) {
+				t = "MISSING";
+				c = kRose;
+			}
+		}
+		if (t.size() > 11) t = t.substr(0, 10) + "~";
 		nvgFontFaceId(args.vg, font->handle);
-		nvgFontSize(args.vg, 8.f);
-		nvgFillColor(args.vg, more ? nvgRGB(0, 0, 0) : kDim);
+		nvgFontSize(args.vg, 7.5f);
+		nvgFillColor(args.vg, c);
 		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-		nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, more ? "BACK" : "MORE", nullptr);
+		nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, t.c_str(), nullptr);
 	}
 	void onButton(const ButtonEvent& e) override {
-		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && module) {
-			module->editorPage ^= 1;
-			e.consume(this);
-		}
+		if (e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_LEFT || !module) return;
+		Submarinicon* m = module;
+		const int s = slot;
+		ui::Menu* menu = createMenu();
+		menu->addChild(createMenuLabel(string::f("%s wavetable", slotName(s))));
+		menu->addChild(createCheckMenuItem("Built-in (six frames)", "", [=]() { return m->tablePath[s].empty(); },
+		                                   [=]() { m->setTable(s, ""); }));
+		if (!m->tableError[s].empty()) menu->addChild(createMenuLabel("Missing: " + m->tablePath[s]));
+		menu->addChild(new MenuSeparator);
+		appendWavetableBrowser(menu, [=](const std::string& p) { return m->tablePath[s] == p; },
+		                       [=](const std::string& p) { m->setTable(s, p); });
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createSubmenuItem("Wavetable folders", "", [=](Menu* sub) { appendWavetableFolders(sub); }));
+		e.consume(this);
+	}
+};
+
+// Shades a panel area whose controls nothing uses right now (they still work).
+struct Dimmer : widget::TransparentWidget {
+	std::function<bool()> idle;
+	std::string why;
+	void draw(const DrawArgs& args) override {
+		if (!idle || !idle()) return;
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 2.f);
+		nvgFillColor(args.vg, nvgRGBA(0x16, 0x18, 0x1b, 0xb8));
+		nvgFill(args.vg);
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+		if (!font || why.empty()) return;
+		nvgFontFaceId(args.vg, font->handle);
+		nvgFontSize(args.vg, 8.f);
+		nvgFillColor(args.vg, kDim);
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		nvgText(args.vg, box.size.x / 2, box.size.y / 2, why.c_str(), nullptr);
 	}
 };
 
@@ -894,24 +942,27 @@ struct EditorDisplay : widget::Widget {
 		const float w = box.size.x;
 		std::string l1, l2, l3, l4;
 		if (!module) {
-			l1 = "B1  Wavetable  Stab";
-			l2 = "Minor 9";
-			l3 = "anchor 110.00 Hz (A2) = parent / 6";
-			l4 = "C3 G3 B3 E4   x5";
+			l1 = "B1  Wavetable  ->  Stab";
+			l2 = "Minor 7";
+			l3 = "root A2  =  parent B (E5) / 6";
+			l4 = "A2 C3 E3 G3   x3";
 		} else {
 			auto v = [&](int f) { return int(std::lround(module->params[P::slotParam(s, f)].getValue())); };
 			const auto& sn = module->snap;
-			l1 = string::f("%s  %s  %s", slotName(s), engineName(v(P::FLD_ENGINE)), kDestNames[std::clamp(v(P::FLD_DEST), 0, 2)]);
-			const int ans = v(P::FLD_ANSWER);
-			l2 = shapeName(v(P::FLD_CHORD));
-			if (ans >= 0) l2 += string::f("  /  %s on R%d", shapeName(ans), v(P::FLD_ANSWER_ON) + 1);
-			const double anchor = s % 3 == 0 ? sn.parentHz[s / 3] : sn.parentHz[s / 3] / std::max(1, sn.den[s]);
-			l3 = string::f("anchor %.2f Hz (%s)", anchor, noteName(anchor).c_str());
-			if (s % 3) l3 += string::f(" = parent / %d", sn.den[s]);
 			const int eng = v(P::FLD_ENGINE);
-			if (eng == int(submarinicon::Engine::Divide)) l4 = "the divided reference wave";
-			else if (eng == int(submarinicon::Engine::Off)) l4 = "off: pitch and rhythm continue";
-			else if (eng == int(submarinicon::Engine::External)) l4 = "external audio from EXT";
+			l1 = string::f("%s  %s", slotName(s), engineName(eng));
+			if (eng != int(submarinicon::Engine::Off)) l1 += string::f("  ->  %s", kDestNames[std::clamp(v(P::FLD_DEST), 0, 2)]);
+			const int ans = v(P::FLD_ANSWER);
+			const bool tones = eng != int(submarinicon::Engine::Divide) && eng != int(submarinicon::Engine::Off);
+			l2 = tones ? shapeName(v(P::FLD_CHORD)) : "";
+			if (tones && ans >= 0) l2 += string::f(",  %s on R%d", shapeName(ans), v(P::FLD_ANSWER_ON) + 1);
+			const double parent = sn.parentHz[s / 3];
+			const double anchor = s % 3 == 0 ? parent : parent / std::max(1, sn.den[s]);
+			if (s % 3) l3 = string::f("root %s  =  parent %c (%s) / %d", noteName(anchor).c_str(), 'A' + s / 3, noteName(parent).c_str(), sn.den[s]);
+			else l3 = string::f("root %s  =  parent %c", noteName(anchor).c_str(), 'A' + s / 3);
+			if (eng == int(submarinicon::Engine::Divide)) l4 = "the divided wave (the group's WAVE switch)";
+			else if (eng == int(submarinicon::Engine::Off)) l4 = "off: its pitch still feeds the rhythms and taps";
+			else if (eng == int(submarinicon::Engine::External)) l4 = "plays the EXT input (poly: one channel per note)";
 			else {
 				for (int i = 0; i < sn.tones[s] && i < kMaxTones; ++i) {
 					if (i) l4 += " ";
@@ -935,12 +986,147 @@ struct EditorDisplay : widget::Widget {
 	}
 };
 
+// The slot editor's fields. Which ones show depends on the slot's engine and output.
+enum EField {
+	E_ENGINE, E_DEST, E_STRIKE, E_DECAY, E_CHORD, E_ANSWER, E_ANSON, E_CHANGE, E_GLIDE, E_LIFT, E_INVERT, E_TRANSP,
+	E_VOICES, E_DETUNE, E_WIDTH, E_STRUM, E_STRUMDIR, E_TABLE, E_POSITION, E_SCAN, E_SPREAD, E_RATIO, E_INDEX,
+	E_IDXDEC, E_FEEDBACK, E_MATERIAL, E_STRIKEPT, E_DAMPING, E_LEARN, E_COUNT
+};
+enum EKind { K_TEXT, K_KNOB, K_TABLE, K_LEARN };
+struct EDef {
+	const char* label;
+	EKind kind;
+};
+const EDef kEDefs[E_COUNT] = {
+	{"ENGINE", K_TEXT},   {"OUTPUT", K_TEXT},   {"PLAYED BY", K_TEXT}, {"DECAY", K_KNOB},  {"CHORD", K_TEXT},
+	{"ANSWER", K_TEXT},   {"ANSWER ON", K_TEXT}, {"CHANGE", K_TEXT},   {"GLIDE", K_KNOB},  {"LIFT", K_TEXT},
+	{"INVERT", K_TEXT},   {"TRANSPOSE", K_KNOB}, {"VOICES", K_TEXT},   {"DETUNE", K_KNOB}, {"WIDTH", K_KNOB},
+	{"STRUM", K_KNOB},    {"STRUM DIR", K_TEXT}, {"TABLE", K_TABLE},   {"POSITION", K_KNOB}, {"SCAN", K_KNOB},
+	{"SPREAD", K_KNOB},   {"RATIO", K_KNOB},     {"INDEX", K_KNOB},    {"INDEX DEC", K_KNOB}, {"FEEDBACK", K_KNOB},
+	{"MATERIAL", K_KNOB}, {"STRIKE", K_KNOB},    {"DAMPING", K_KNOB},  {"LEARN", K_LEARN},
+};
+
+int fieldParam(int s, int f) {
+	switch (f) {
+		case E_ENGINE: return P::slotParam(s, P::FLD_ENGINE);
+		case E_DEST: return P::slotParam(s, P::FLD_DEST);
+		case E_STRIKE: return P::slotParam(s, P::FLD_STRIKE);
+		case E_DECAY: return P::slotParam(s, P::FLD_DECAY);
+		case E_CHORD: return P::slotParam(s, P::FLD_CHORD);
+		case E_ANSWER: return P::slotParam(s, P::FLD_ANSWER);
+		case E_ANSON: return P::slotParam(s, P::FLD_ANSWER_ON);
+		case E_CHANGE: return P::slot2Param(s, P::FLD2_CHANGE);
+		case E_GLIDE: return P::slot2Param(s, P::FLD2_LEAD_GLIDE);
+		case E_LIFT: return P::slotParam(s, P::FLD_LIFT);
+		case E_INVERT: return P::slotParam(s, P::FLD_INVERT);
+		case E_TRANSP: return P::slotParam(s, P::FLD_TRANSPOSE);
+		case E_VOICES: return P::slotParam(s, P::FLD_COPIES);
+		case E_DETUNE: return P::slotParam(s, P::FLD_DETUNE);
+		case E_WIDTH: return P::slotParam(s, P::FLD_WIDTH);
+		case E_STRUM: return P::slot2Param(s, P::FLD2_STRUM);
+		case E_STRUMDIR: return P::slot2Param(s, P::FLD2_STRUM_DIR);
+		case E_POSITION: return P::slotParam(s, P::FLD_POSITION);
+		case E_SCAN: return P::slotParam(s, P::FLD_SCAN);
+		case E_SPREAD: return P::slotParam(s, P::FLD_SPREAD);
+		case E_RATIO: return P::slot3Param(s, P::FLD3_PM_RATIO);
+		case E_INDEX: return P::slot3Param(s, P::FLD3_PM_INDEX);
+		case E_IDXDEC: return P::slot3Param(s, P::FLD3_PM_DECAY);
+		case E_FEEDBACK: return P::slot3Param(s, P::FLD3_PM_FEEDBACK);
+		case E_MATERIAL: return P::slot3Param(s, P::FLD3_MATERIAL);
+		case E_STRIKEPT: return P::slot3Param(s, P::FLD3_STRIKE_POS);
+		case E_DAMPING: return P::slot3Param(s, P::FLD3_DAMPING);
+		case E_LEARN: return P::LEARN;
+		default: return -1;
+	}
+}
+
+// What a text field shows.
+std::string fieldText(Submarinicon* m, int s, int f) {
+	const int id = fieldParam(s, f);
+	const int v = m ? int(std::lround(m->params[id].getValue())) : 0;
+	switch (f) {
+		case E_ENGINE: return kEngineShort[std::clamp(v, 0, kEngines - 1)];
+		case E_DEST: return kDestShort[std::clamp(v, 0, 2)];
+		case E_STRIKE: return kStrikeShort[std::clamp(v, 0, kStrikeSrcs - 1)];
+		case E_CHORD: return shapeShort(v);
+		case E_ANSWER: return v < 0 ? "NONE" : shapeShort(v);
+		case E_ANSON: return string::f("R%d", v + 1);
+		case E_CHANGE: return v ? "LEAD" : "HIT";
+		case E_LIFT: return v ? string::f("+%d", v) : "0";
+		case E_INVERT: return v ? string::f("%+d", v) : "0";
+		case E_VOICES: return string::f("%d", 2 * std::clamp(v, 0, 3) + 1);
+		case E_STRUMDIR: return v == 0 ? "UP" : v == 1 ? "DOWN" : "OUT-IN";
+		default: return "";
+	}
+}
+
+// The fields the slot's engine and output use, in editor order.
+void editorFields(Submarinicon* m, int s, std::vector<int>& out) {
+	out.clear();
+	auto val = [&](int f) { return m ? m->params[fieldParam(s, f)].getValue() : 0.f; };
+	const auto eng = submarinicon::Engine(m ? int(std::lround(val(E_ENGINE))) : int(submarinicon::Engine::Table));
+	const auto dest = Dest(m ? int(std::lround(val(E_DEST))) : int(Dest::Stab));
+	out.push_back(E_ENGINE);
+	if (eng == submarinicon::Engine::Off) return;
+	out.push_back(E_DEST);
+	if (dest != Dest::Classic) {
+		out.push_back(E_STRIKE);
+		out.push_back(E_DECAY);
+	}
+	const bool tone = eng != submarinicon::Engine::Divide && eng != submarinicon::Engine::External;
+	if (tone) {
+		out.push_back(E_CHORD);
+		out.push_back(E_ANSWER);
+		if (val(E_ANSWER) >= -0.5f) out.push_back(E_ANSON);
+		out.push_back(E_CHANGE);
+		if (val(E_CHANGE) > 0.5f) out.push_back(E_GLIDE);
+		out.push_back(E_LIFT);
+		out.push_back(E_INVERT);
+		out.push_back(E_TRANSP);
+		out.push_back(E_VOICES);
+		if (val(E_VOICES) > 0.5f) {
+			out.push_back(E_DETUNE);
+			out.push_back(E_WIDTH);
+		}
+		out.push_back(E_STRUM);
+		if (val(E_STRUM) > 0.05f) out.push_back(E_STRUMDIR);
+	} else if (eng == submarinicon::Engine::External) {
+		out.push_back(E_CHORD);
+	}
+	switch (eng) {
+		case submarinicon::Engine::Table:
+			for (int f : {E_TABLE, E_POSITION, E_SCAN, E_SPREAD}) out.push_back(f);
+			break;
+		case submarinicon::Engine::Pm:
+			for (int f : {E_RATIO, E_INDEX, E_IDXDEC, E_FEEDBACK}) out.push_back(f);
+			break;
+		case submarinicon::Engine::Modal:
+			for (int f : {E_MATERIAL, E_STRIKEPT, E_DAMPING}) out.push_back(f);
+			break;
+		default: break;
+	}
+	if (tone) out.push_back(E_LEARN);
+}
+
+bool anySlot(Submarinicon* m, std::function<bool(int eng, int dest, int s)> pred) {
+	if (!m) return true;
+	for (int s = 0; s < kSlots; ++s) {
+		const int eng = int(std::lround(m->params[P::slotParam(s, P::FLD_ENGINE)].getValue()));
+		const int dest = int(std::lround(m->params[P::slotParam(s, P::FLD_DEST)].getValue()));
+		if (pred(eng, dest, s)) return true;
+	}
+	return false;
+}
+
+void centerAt(widget::Widget* w, math::Vec mm) { w->box.pos = mm2px(mm).minus(w->box.size.div(2)); }
+
 }  // namespace
 
 struct SubmariniconWidget : ModuleWidget {
-	std::vector<widget::Widget*> slotWidgets[kSlots];   // page 1 controls per slot
-	std::vector<widget::Widget*> slotWidgets2[kSlots];  // page 2 controls per slot
-	std::vector<widget::Widget*> page1Labels, page2Labels;
+	widget::Widget* fieldWidget[kSlots][E_COUNT] = {};
+	widget::Widget* fieldLabel[E_COUNT] = {};
+	std::vector<int> shownFields;
+	int shownSlot = -1;
 	std::vector<widget::Widget*> stepWidgets[kLanes][kMaxSteps];
 
 	SubmariniconWidget(Submarinicon* module) {
@@ -964,13 +1150,21 @@ struct SubmariniconWidget : ModuleWidget {
 			if (label) addLabel(this, Vec(x, y + 4.6f), label, 4.4f, kDim);
 		};
 		auto header = [&](float x, float y, const char* t) { addLabel(this, Vec(x, y), t, 5.4f, kRose); };
+		auto dimmer = [&](float x, float y, float w, float h, const char* why, std::function<bool()> idle) {
+			Dimmer* d = new Dimmer;
+			d->box.pos = mm2px(Vec(x, y));
+			d->box.size = mm2px(Vec(w, h));
+			d->why = why;
+			d->idle = idle;
+			addChild(d);
+		};
 
 		// ---- Groups A and B ----
 		for (int g = 0; g < kGroups; ++g) {
 			const float gy = g ? 55.5f : 10.f;
 			const int o = g * (P::B_FREQ - P::A_FREQ);
 			header(6.f, gy + 3.f, g ? "B" : "A");
-			knob(13.f, gy + 11.f, P::A_FREQ + o, "FREQ");
+			knob(13.f, gy + 11.f, P::A_FREQ + o, "PARENT");
 			knob(31.f, gy + 11.f, P::A_SUB1 + o, g ? "B1 DIV" : "A1 DIV");
 			knob(49.f, gy + 11.f, P::A_SUB2 + o, g ? "B2 DIV" : "A2 DIV");
 			addParam(createParamCentered<CKSSThree>(mm2px(Vec(64.f, gy + 11.f)), module, P::A_WAVE + o));
@@ -978,15 +1172,15 @@ struct SubmariniconWidget : ModuleWidget {
 			addLabel(this, Vec(71.f, gy + 11.f), "MID", 4.f, kDim);
 			addLabel(this, Vec(71.f, gy + 15.2f), "SAW", 4.f, kDim);
 			addDyn(this, Vec(13.f, gy + 21.6f), 16.f, [=]() {
-				return module ? string::f("%.1f Hz", module->snap.parentHz[g]) : std::string("660.0 Hz");
-			}, 4.6f, kAmber);
+				return module ? noteName(module->snap.parentHz[g]) : std::string("E5 +2");
+			}, 5.f, kAmber);
 			for (int k = 0; k < 2; ++k)
 				addDyn(this, Vec(31.f + 18.f * k, gy + 21.6f), 17.f, [=]() {
 					const int s = g * 3 + 1 + k;
-					if (!module) return std::string(g ? (k ? "/4 165.0" : "/6 110.0") : (k ? "/5 132.0" : "/12 55.0"));
+					if (!module) return std::string(g ? (k ? "/4  E3" : "/6  A2") : (k ? "/5  C3 +16" : "/12  A1"));
 					const int d = std::max(1, module->snap.den[s]);
-					return string::f("/%d  %.1f Hz", d, module->snap.parentHz[g] / d);
-				}, 4.6f, kAmber);
+					return string::f("/%d  ", d) + noteName(module->snap.parentHz[g] / d);
+				}, 5.f, kAmber);
 			for (int k = 0; k < 3; ++k) {
 				const int s = g * 3 + k;
 				const float x = 13.f + 18.f * k;
@@ -1003,6 +1197,10 @@ struct SubmariniconWidget : ModuleWidget {
 			}
 			addLabel(this, Vec(66.f, gy + 33.f), "LEVELS", 4.4f, kDim);
 			addLabel(this, Vec(66.f, gy + 39.8f), g ? "SEQ B to" : "SEQ A to", 4.4f, kDim);
+			// The WAVE switch shapes only slots that play the divided wave.
+			dimmer(57.5f, gy + 3.6f, 19.f, 15.f, "", [=]() {
+				return !anySlot(module, [=](int eng, int, int s) { return s / 3 == g && eng == int(submarinicon::Engine::Divide); });
+			});
 		}
 
 		// ---- Timing ----
@@ -1024,8 +1222,6 @@ struct SubmariniconWidget : ModuleWidget {
 		addLabel(this, Vec(81.5f, 38.f), "B", 4.6f, kDim);
 		for (int l = 0; l < kLanes; ++l) {
 			const float y = 52.f + 17.f * l;
-			const int o = l * (P::B_FREQ - P::A_FREQ);
-			(void)o;
 			addLabel(this, Vec(86.f, y - 6.4f), l ? "SEQ B" : "SEQ A", 4.8f, kRose);
 			addTextSwitch(this, Vec(113.f, y - 7.6f), Vec(13.f, 3.6f), module, P::PAGE_A + l, nullptr, 5.2f);
 			for (int k = 0; k < kMaxSteps; ++k) {
@@ -1068,7 +1264,7 @@ struct SubmariniconWidget : ModuleWidget {
 		trim(124.f, 95.f, P::GLIDE, nullptr);
 		addLabel(this, Vec(124.f, 91.2f), "GLIDE", 4.f, kDim);
 		addDyn(this, Vec(139.f, 95.5f), 22.f, [=]() {
-			if (!module) return std::string("145.0 BPM");
+			if (!module) return std::string("122.0 BPM");
 			const auto& s = module->snap;
 			if (s.external) return s.waiting ? std::string("WAIT") : string::f("ext %.1f", 60.0 / std::max(1e-3, s.quarterS));
 			return string::f("%.1f BPM", module->params[P::TEMPO].getValue());
@@ -1081,7 +1277,7 @@ struct SubmariniconWidget : ModuleWidget {
 			return std::string(module->meetMask ? "never" : "");
 		}, 4.f, kAmber);
 
-		// ---- Slot editor ----
+		// ---- Slot editor: only what the selected slot's engine and output use ----
 		header(182.f, 13.f, "SLOT");
 		EditorDisplay* ed = new EditorDisplay;
 		ed->module = module;
@@ -1096,81 +1292,45 @@ struct SubmariniconWidget : ModuleWidget {
 			t->box.pos = mm2px(Vec(154.f + 9.5f * s, 35.4f));
 			addChild(t);
 		}
-		static const char* const fieldLabels[P::SLOT_FIELDS] = {"ENGINE", "DEST", "CHORD", "ANSWER", "ANS ON", "STRIKE", "LIFT", "INVERT",
-		                                                        "COPIES", "DETUNE", "WIDTH", "SPREAD", "POSITION", "SCAN", "TRANSP", "DECAY"};
-		for (int f = 0; f < P::SLOT_FIELDS; ++f) {
-			const bool text = f < 6;
-			// Text fields: ENGINE..ANSWER on one row, ANS ON and STRIKE below; the ten
-			// knobs continue that grid (LIFT and INVERT beside STRIKE).
-			const int k = f - 6 + 2;
-			const float y = text ? 44.f + 8.f * (f / 4) : 54.f + 14.f * (k / 4);
-			const float xx = 160.f + 14.f * (text ? f % 4 : k % 4);
-			page1Labels.push_back(addLabel(this, Vec(xx, y + (text ? 3.6f : 5.9f)), fieldLabels[f], 4.3f, kDim));
+		for (int f = 0; f < E_COUNT; ++f) {
+			fieldLabel[f] = addLabel(this, Vec(0.f, 0.f), kEDefs[f].label, 4.1f, kDim);
+			fieldLabel[f]->visible = false;
 			for (int s = 0; s < kSlots; ++s) {
-				const int id = P::slotParam(s, f);
 				widget::Widget* w = nullptr;
-				if (text) {
-					w = addTextSwitch(this, Vec(xx, y - 0.6f), Vec(13.4f, 4.6f), module, id, nullptr, 5.6f);
-				} else {
-					app::ParamWidget* k = createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(xx, y)), module, id);
-					addParam(k);
-					w = k;
+				switch (kEDefs[f].kind) {
+					case K_TEXT:
+						w = addTextSwitch(this, Vec(0.f, 0.f), Vec(13.2f, 4.4f), module, fieldParam(s, f),
+						                  [=]() { return fieldText(module, s, f); }, 5.4f);
+						break;
+					case K_KNOB: {
+						app::ParamWidget* k = createParamCentered<Trimpot>(mm2px(Vec(0.f, 0.f)), module, fieldParam(s, f));
+						addParam(k);
+						w = k;
+						break;
+					}
+					case K_TABLE: {
+						TableButton* b = new TableButton;
+						b->module = module;
+						b->slot = s;
+						b->box.size = mm2px(Vec(13.2f, 4.4f));
+						addChild(b);
+						w = b;
+						break;
+					}
+					case K_LEARN:
+						if (s == 0) {
+							app::ParamWidget* b = createParamCentered<VCVButton>(mm2px(Vec(0.f, 0.f)), module, P::LEARN);
+							addParam(b);
+							w = b;
+						}
+						break;
 				}
-				slotWidgets[s].push_back(w);
+				fieldWidget[s][f] = w;
+				if (w) w->visible = false;
 			}
-		}
-		// Page 2 (MORE): chord change, lead glide, strum, LEARN, the slot's wavetable.
-		PageTab* pt = new PageTab;
-		pt->module = module;
-		pt->box.size = mm2px(Vec(9.f, 3.6f));
-		pt->box.pos = mm2px(Vec(201.f, 10.8f));
-		addChild(pt);
-		page2Labels.push_back(addLabel(this, Vec(160.f, 47.6f), "CHANGE", 4.3f, kDim));
-		page2Labels.push_back(addLabel(this, Vec(174.f, 47.6f), "STRUM DIR", 4.3f, kDim));
-		page2Labels.push_back(addLabel(this, Vec(160.f, 59.9f), "GLIDE", 4.3f, kDim));
-		page2Labels.push_back(addLabel(this, Vec(174.f, 59.9f), "STRUM", 4.3f, kDim));
-		for (int s = 0; s < kSlots; ++s) {
-			slotWidgets2[s].push_back(addTextSwitch(this, Vec(160.f, 43.4f), Vec(13.4f, 4.6f), module, P::slot2Param(s, P::FLD2_CHANGE), nullptr, 5.6f));
-			slotWidgets2[s].push_back(addTextSwitch(this, Vec(174.f, 43.4f), Vec(13.4f, 4.6f), module, P::slot2Param(s, P::FLD2_STRUM_DIR), nullptr, 5.6f));
-			for (int f = 0; f < 2; ++f) {
-				app::ParamWidget* k = createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(160.f + 14.f * f, 54.f)), module,
-				                                                              P::slot2Param(s, f ? P::FLD2_STRUM : P::FLD2_LEAD_GLIDE));
-				addParam(k);
-				slotWidgets2[s].push_back(k);
-			}
-		}
-		{
-			app::ParamWidget* lb = createParamCentered<VCVButton>(mm2px(Vec(195.f, 45.f)), module, P::LEARN);
-			addParam(lb);
-			page2Labels.push_back(lb);
-			page2Labels.push_back(addLabel(this, Vec(195.f, 49.8f), "LEARN", 4.3f, kDim));
-			page2Labels.push_back(addDyn(this, Vec(195.f, 54.f), 24.f, [=]() {
-				return module ? std::string(module->learnLowest ? "from the lowest" : "from the anchor") : std::string("from the anchor");
-			}, 3.9f, kAmber));
-			page2Labels.push_back(addDyn(this, Vec(182.f, 68.f), 54.f, [=]() {
-				if (!module) return std::string("learned: -");
-				const Voicing& lv = module->inst->learned[module->selected];
-				if (!lv.count) return std::string("learned: nothing yet (CHORD: Learned)");
-				std::string t = "learned:";
-				for (int i = 0; i < lv.count; ++i) t += string::f(" %+.0f", lv.semi[i]);
-				return t;
-			}, 4.2f, kTeal));
-			page2Labels.push_back(addDyn(this, Vec(182.f, 75.f), 54.f, [=]() {
-				if (!module) return std::string("table: built-in");
-				const int s = module->selected;
-				if (!module->tableError[s].empty()) return "table missing: " + system::getFilename(module->tablePath[s]);
-				if (module->tablePath[s].empty()) return std::string("table: built-in (menu: load)");
-				return "table: " + system::getFilename(module->tablePath[s]);
-			}, 4.2f, kTeal));
-			page2Labels.push_back(addDyn(this, Vec(182.f, 82.f), 54.f, [=]() {
-				return std::string("PM: POSITION ratio, SCAN index, SPREAD feedback");
-			}, 3.7f, kDim));
-			page2Labels.push_back(addDyn(this, Vec(182.f, 86.f), 54.f, [=]() {
-				return std::string("Modal: POSITION material, SCAN strike, SPREAD damping");
-			}, 3.7f, kDim));
 		}
 
-		// ---- Classic path, stab, dub ----
+		// ---- Classic path, stab, echo ----
 		header(237.5f, 13.f, "VOICE + DUB");
 		const float cx[4] = {219.5f, 231.f, 242.5f, 254.f};
 		trim(cx[0], 19.f, P::CUTOFF, "CUTOFF");
@@ -1206,8 +1366,20 @@ struct SubmariniconWidget : ModuleWidget {
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(235.f, 95.f)), module, P::CLEAR));
 		addLabel(this, Vec(227.f, 95.f), "CLEAR", 4.2f, kDim);
 		addDyn(this, Vec(249.f, 95.5f), 20.f, [=]() {
-			return module ? string::f("%.0f ms", module->snap.delayMs) : std::string("310 ms");
+			return module ? string::f("%.0f ms", module->snap.delayMs) : std::string("369 ms");
 		}, 4.4f, kAmber);
+		// The classic filter / VCA only matters when a slot plays into it; the stab
+		// filter and the echo only when a slot plays stabs.
+		auto noClassic = [=]() {
+			return !anySlot(module, [](int eng, int dest, int) { return dest == int(Dest::Classic) && eng != int(submarinicon::Engine::Off); });
+		};
+		auto noStab = [=]() {
+			return !anySlot(module, [](int eng, int dest, int) { return dest == int(Dest::Stab) && eng != int(submarinicon::Engine::Off); });
+		};
+		dimmer(214.5f, 14.8f, 46.f, 20.4f, "no slot plays the classic path", noClassic);
+		dimmer(214.5f, 35.4f, 23.f, 10.f, "", noClassic);
+		dimmer(237.5f, 35.4f, 23.f, 10.f, "", noStab);
+		dimmer(214.5f, 45.6f, 46.f, 53.f, "no slot plays stabs", noStab);
 
 		// ---- Patch field: the original 4 x 8 matrix ----
 		struct J {
@@ -1264,16 +1436,33 @@ struct SubmariniconWidget : ModuleWidget {
 		}
 	}
 
+	// Lays the selected slot's fields out on a 4 x 6 grid.
+	void layoutEditor(Submarinicon* m, int sel) {
+		std::vector<int> fields;
+		editorFields(m, sel, fields);
+		if (sel == shownSlot && fields == shownFields) return;
+		shownSlot = sel;
+		shownFields = fields;
+		for (int f = 0; f < E_COUNT; ++f) {
+			fieldLabel[f]->visible = false;
+			for (int s = 0; s < kSlots; ++s)
+				if (fieldWidget[s][f]) fieldWidget[s][f]->visible = false;
+		}
+		for (size_t i = 0; i < fields.size() && i < 24; ++i) {
+			const int f = fields[i];
+			const float x = 160.f + 14.f * float(i % 4), y = 44.f + 9.2f * float(i / 4);
+			widget::Widget* w = kEDefs[f].kind == K_LEARN ? fieldWidget[0][f] : fieldWidget[sel][f];
+			if (!w) continue;
+			centerAt(w, Vec(x, kEDefs[f].kind == K_KNOB || kEDefs[f].kind == K_LEARN ? y - 0.8f : y - 0.4f));
+			w->visible = true;
+			centerAt(fieldLabel[f], Vec(x, y + 3.6f));
+			fieldLabel[f]->visible = true;
+		}
+	}
+
 	void step() override {
 		Submarinicon* m = dynamic_cast<Submarinicon*>(module);
-		const int sel = m ? m->selected : 4;
-		const int page = m ? m->editorPage : 0;
-		for (int s = 0; s < kSlots; ++s) {
-			for (widget::Widget* w : slotWidgets[s]) w->visible = s == sel && page == 0;
-			for (widget::Widget* w : slotWidgets2[s]) w->visible = s == sel && page == 1;
-		}
-		for (widget::Widget* w : page1Labels) w->visible = page == 0;
-		for (widget::Widget* w : page2Labels) w->visible = page == 1;
+		layoutEditor(m, m ? m->selected : 4);
 		for (int l = 0; l < kLanes; ++l) {
 			const int lp = m ? std::clamp(int(m->params[P::PAGE_A + l].getValue() + 0.5f), 0, 3) : 0;
 			for (int k = 0; k < kMaxSteps; ++k)
@@ -1285,102 +1474,61 @@ struct SubmariniconWidget : ModuleWidget {
 	void appendContextMenu(Menu* menu) override {
 		Submarinicon* m = dynamic_cast<Submarinicon*>(module);
 		if (!m) return;
-		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("Scenes (undoable)"));
-		auto scene = [=](const std::string& name, std::function<Params()> make) {
-			return createMenuItem(name, "", [=]() {
-				history::ModuleChange* h = new history::ModuleChange;
-				h->name = "SUBMARINICON " + name;
-				h->moduleId = m->id;
-				h->oldModuleJ = m->toJson();
-				m->applyScene(make());
-				h->newModuleJ = m->toJson();
-				APP->history->push(h);
-			});
-		};
-		menu->addChild(scene("DUB: bass, minor 9 stab, R3 throws", [] { return dubScene(5); }));
-		menu->addChild(scene("DIVIDE: dry reference (six dividers, ladder, VCA)", [] { return divideScene(); }));
-		menu->addChild(createSubmenuItem("Study passes (145 BPM)", "", [=](Menu* sub) {
-			sub->addChild(scene("2 Minor 9 on saws", [] { return dubScene(2); }));
-			sub->addChild(scene("3 Wavetable", [] { return dubScene(3); }));
-			sub->addChild(scene("4 Unison", [] { return dubScene(4); }));
-			sub->addChild(scene("5 Dub sends", [] { return dubScene(5); }));
-		}));
-
-		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("Time"));
-		menu->addChild(createBoolPtrMenuItem("PAIR: rhythms follow the divisors (A1 R1, A2 R2, B1 R3, B2 R4)", "", &m->pair));
-		menu->addChild(createSubmenuItem("MEET members", "", [=](Menu* sub) {
-			for (int j = 0; j < kRhythms; ++j)
-				sub->addChild(createCheckMenuItem(string::f("R%d", j + 1), "", [=]() { return bool((m->meetMask >> j) & 1); },
-				                                  [=]() { m->meetMask ^= 1 << j; }));
-		}));
-		menu->addChild(createIndexSubmenuItem("Accent rhythm", {"None", "R1", "R2", "R3", "R4"},
-		                                      [=]() { return size_t(m->accentRhythm + 1); },
-		                                      [=](size_t i) { m->accentRhythm = int(i) - 1; }));
-		menu->addChild(createSubmenuItem("Rhythm phases", "", [=](Menu* sub) {
-			std::vector<std::string> names;
-			for (int k = 0; k < 16; ++k) names.push_back(string::f("%d", k));
-			for (int j = 0; j < kRhythms; ++j)
-				sub->addChild(createIndexSubmenuItem(string::f("R%d", j + 1), names, [=]() { return size_t(m->phase[j]); },
-				                                     [=](size_t i) { m->phase[j] = int(i); }));
-		}));
 		static const int kPpqn[8] = {1, 2, 4, 8, 12, 24, 48, 96};
-		menu->addChild(createIndexSubmenuItem("CLOCK input pulses per quarter", {"1", "2", "4", "8", "12", "24", "48", "96"},
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Clock"));
+		menu->addChild(createIndexSubmenuItem("CLOCK input: pulses per quarter note", {"1", "2", "4", "8", "12", "24", "48", "96"},
 		                                      [=]() {
 			                                      for (size_t i = 0; i < 8; ++i)
 				                                      if (kPpqn[i] == m->ppqn) return i;
 			                                      return size_t(2);
 		                                      },
 		                                      [=](size_t i) { m->ppqn = kPpqn[i]; }));
-		menu->addChild(createBoolPtrMenuItem("CLOCK: divide to 4 ticks per quarter (instead of one tick per edge)", "", &m->convert));
+		menu->addChild(createBoolPtrMenuItem("CLOCK input: step in sixteenths (divide a faster clock)", "", &m->convert));
 
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("Voices"));
-		menu->addChild(createBoolPtrMenuItem("Live edit: chord changes sound at once (instead of at the next strike)", "", &m->liveEdit));
-		menu->addChild(createIndexSubmenuItem("Oscillator capacity", {"48", "96", "192"},
-		                                      [=]() { return size_t(m->capacity <= 48 ? 0 : m->capacity <= 96 ? 1 : 2); },
-		                                      [=](size_t i) { m->capacity = i == 0 ? 48 : i == 1 ? 96 : 192; }));
-		menu->addChild(createIndexSubmenuItem("PITCH / GATE A follow", {"A0", "A1", "A2"}, [=]() { return size_t(m->polySlot[0]); },
+		menu->addChild(createMenuLabel("Rhythm"));
+		menu->addChild(createIndexSubmenuItem("Accent on", {"Nothing", "R1", "R2", "R3", "R4"},
+		                                      [=]() { return size_t(m->accentRhythm + 1); },
+		                                      [=](size_t i) { m->accentRhythm = int(i) - 1; }));
+		menu->addChild(createSubmenuItem("MEET: when these rhythms land together", "", [=](Menu* sub) {
+			for (int j = 0; j < kRhythms; ++j)
+				sub->addChild(createCheckMenuItem(string::f("R%d", j + 1), "", [=]() { return bool((m->meetMask >> j) & 1); },
+				                                  [=]() { m->meetMask ^= 1 << j; }));
+		}));
+		menu->addChild(createSubmenuItem("Rhythm offsets (ticks)", "", [=](Menu* sub) {
+			std::vector<std::string> names;
+			for (int k = 0; k < 16; ++k) names.push_back(string::f("%d", k));
+			for (int j = 0; j < kRhythms; ++j)
+				sub->addChild(createIndexSubmenuItem(string::f("R%d", j + 1), names, [=]() { return size_t(m->phase[j]); },
+				                                     [=](size_t i) { m->phase[j] = int(i); }));
+		}));
+		menu->addChild(createBoolPtrMenuItem("Rhythms follow the divisors (R1 = A1, R2 = A2, R3 = B1, R4 = B2)", "", &m->pair));
+
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Chords"));
+		menu->addChild(createBoolPtrMenuItem("Chord edits sound immediately (instead of at the next hit)", "", &m->liveEdit));
+		menu->addChild(createBoolPtrMenuItem("LEARN measures from the lowest note (instead of the slot's root)", "", &m->learnLowest));
+		menu->addChild(createIndexSubmenuItem("PITCH / GATE A outputs follow", {"A0", "A1", "A2"}, [=]() { return size_t(m->polySlot[0]); },
 		                                      [=](size_t i) { m->polySlot[0] = int(i); }));
-		menu->addChild(createIndexSubmenuItem("PITCH / GATE B follow", {"B0", "B1", "B2"}, [=]() { return size_t(m->polySlot[1] - 3); },
+		menu->addChild(createIndexSubmenuItem("PITCH / GATE B outputs follow", {"B0", "B1", "B2"}, [=]() { return size_t(m->polySlot[1] - 3); },
 		                                      [=](size_t i) { m->polySlot[1] = 3 + int(i); }));
 
-		menu->addChild(createBoolPtrMenuItem("LEARN: intervals from the lowest note (off: from the slot's anchor)", "", &m->learnLowest));
-		const int sel = m->selected;
-		menu->addChild(createSubmenuItem(string::f("%s wavetable", slotName(sel)),
-		                                 m->tablePath[sel].empty() ? "built-in" : system::getFilename(m->tablePath[sel]), [=](Menu* sub) {
-			sub->addChild(createMenuItem("Load WAV (Serum tables or single cycles)...", "", [=]() {
-				osdialog_filters* filters = osdialog_filters_parse("WAV:wav,WAV");
-				char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
-				osdialog_filters_free(filters);
-				if (!path) return;
-				const std::string pth = path;
-				std::free(path);
-				history::ModuleChange* h = new history::ModuleChange;
-				h->name = "SUBMARINICON wavetable";
-				h->moduleId = m->id;
-				h->oldModuleJ = m->toJson();
-				m->setTable(sel, pth);
-				h->newModuleJ = m->toJson();
-				APP->history->push(h);
-			}));
-			sub->addChild(createMenuItem("Built-in (the study's six frames)", "", [=]() { m->setTable(sel, ""); }));
-			if (!m->tableError[sel].empty()) sub->addChild(createMenuLabel("Last load failed: " + m->tableError[sel]));
-		}));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("Echo"));
+		menu->addChild(createIndexPtrSubmenuItem("Echo returns", {"Audio", "Re-played chords", "Both"}, &m->echoMode));
+		menu->addChild(createBoolPtrMenuItem("Re-played chords climb an inversion each time", "", &m->restrikeInvert));
+		menu->addChild(createBoolPtrMenuItem("Echo time follows the clock (off: TIME x 50 ms)", "", &m->delaySync));
 
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("MIDI in (notes transpose or play, bend, CCs, clock)"));
+		menu->addChild(createMenuLabel("Outputs"));
+		menu->addChild(createBoolPtrMenuItem("CLOCK, TRIG and SEQ clock outputs at 10 V (off: 5 V)", "", &m->trig10V));
+		menu->addChild(createBoolPtrMenuItem("SEQ outputs always span +-5 V", "", &m->seqForce5));
+		menu->addChild(createBoolPtrMenuItem("SEQ outputs quantized", "", &m->seqQuantize));
+
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("MIDI in"));
 		appendMidiMenu(menu, &m->midiIn);
-
-		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuLabel("Echo and jacks"));
-		menu->addChild(createIndexPtrSubmenuItem("Echo return", {"Audio", "Re-strikes (events)", "Both"}, &m->echoMode));
-		menu->addChild(createBoolPtrMenuItem("Re-strikes climb one inversion per echo", "", &m->restrikeInvert));
-		menu->addChild(createBoolPtrMenuItem("Echo time synced (off: free, TIME x 50 ms)", "", &m->delaySync));
-		menu->addChild(createBoolPtrMenuItem("Clock, trigger and SEQ clocks at 10 V (off: 5 V)", "", &m->trig10V));
-		menu->addChild(createBoolPtrMenuItem("SEQ outs at full +-5 V", "", &m->seqForce5));
-		menu->addChild(createBoolPtrMenuItem("SEQ outs quantized", "", &m->seqQuantize));
 	}
 };
 

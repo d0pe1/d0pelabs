@@ -61,9 +61,14 @@ struct SlotParams {
 	int copies = 1;             // 1 3 5 7
 	float detuneCents = 8.f;    // outer copy deviation
 	float width = 0.78f;        // 0..1
-	float position = 0.35f;     // table position; PM ratio; modal material
-	float scan = 0.46f;         // envelope to position; PM index; modal strike point
-	float spread = 0.f;         // table rank spread; PM feedback; modal damping
+	float position = 0.35f;     // wavetable position 0..1
+	float scan = 0.46f;         // strike contour to position, -1..1
+	float spread = 0.f;         // rank spread across the table, -1..1
+	// PM: modulator ratio (knob 0..1 -> 1/8..16), index (radians), how fast the
+	// index falls (seconds, 60 dB), modulator feedback.
+	float pmRatio = 0.5724f, pmIndex = 2.2f, pmIndexDecay = 0.065f, pmFeedback = 0.f;
+	// Modal: string (0) .. bar (1), strike point, damping of the upper modes.
+	float modalMaterial = 0.3f, modalStrike = 0.3f, modalDamping = 0.5f;
 	float transpose = 0.f;      // semitones after division
 	float decay = 0.63f;        // seconds, 60 dB (Bass / Stab contour, modal T60)
 	StrikeSrc strike = StrikeSrc::LaneA;
@@ -221,7 +226,8 @@ struct SlotState {
 	int pShape = -2, pLift = -99, pInvert = -99, pCopies = -1;
 	float pDetune = -1.f, pWidth = -1.f, pSpread = -9.f, pTranspose = -999.f;
 	float pPosition = -9.f, pScan = -9.f, pDecay = -1.f;
-	float pWidthKnob = -1.f;         // the WIDTH knob when last applied (a width lock differs from it)
+	float pWidthKnob = -1.f;
+	float pDamping = -1.f;         // the WIDTH knob when last applied (a width lock differs from it)
 	Engine pEngine = Engine::Off;
 	uint32_t learnedGen = 0;         // the learned chord the plan used
 };
@@ -441,15 +447,15 @@ struct Instrument {
 		const int n = st.voices + st.dying;
 		for (int k = 0; k < n; ++k) st.osc[k].setLevel(a * st.ratio[k] / fs);
 		if (sp.engine == Engine::Modal) {
-			const float pos = slotPosition(s);
 			const double dec = slotDecay(s);
-			if (force || std::fabs(a - st.planAnchor) > 0.0006 * a || pos != st.pPosition || sp.scan != st.pScan ||
-			    float(dec) != st.pDecay || sp.spread != st.pSpread) {
+			if (force || std::fabs(a - st.planAnchor) > 0.0006 * a || sp.modalMaterial != st.pPosition ||
+			    sp.modalStrike != st.pScan || float(dec) != st.pDecay || sp.modalDamping != st.pDamping) {
 				for (int k = 0; k < n; ++k)
-					st.modal[k].setup(a * st.ratio[k], fs, dec, pos, std::fabs(sp.scan), 0.5f * (sp.spread + 1.f));
+					st.modal[k].setup(a * st.ratio[k], fs, dec, sp.modalMaterial, sp.modalStrike, sp.modalDamping);
 				st.planAnchor = a;
-				st.pPosition = pos;
-				st.pScan = sp.scan;
+				st.pPosition = sp.modalMaterial;
+				st.pScan = sp.modalStrike;
+				st.pDamping = sp.modalDamping;
 				st.pDecay = float(dec);
 			}
 		}
@@ -1121,13 +1127,13 @@ struct Instrument {
 			tableFade[s] = std::min(1.0, tableFade[s] + 1.0 / (0.005 * fs));
 			tf = tableFade[s];
 		}
-		// PM: ratio from POSITION, index from SCAN decaying with the strike, feedback from SPREAD.
+		// PM: the index falls from its value to 7 % of it after a strike.
 		double pmR = 1.0, pmI = 0.0, pmB = 0.0;
 		if (sp.engine == Engine::Pm) {
-			pmR = pmRatio(pos);
+			pmR = pmRatio(sp.pmRatio);
 			if (rate == fs) st.idxEnv *= idxCoef(s);
-			pmI = 8.0 * std::fabs(double(sp.scan)) * (0.07 + 0.93 * st.idxEnv);
-			pmB = 0.8 * std::fabs(double(sp.spread));
+			pmI = std::clamp(double(sp.pmIndex), 0.0, 8.0) * (0.07 + 0.93 * st.idxEnv);
+			pmB = std::clamp(double(sp.pmFeedback), 0.0, 0.8);
 		}
 		const double ramp = 1.0 / std::max(1.0, 0.002 * rate), rampDown = 1.0 / std::max(1.0, 0.005 * rate);
 		const bool hostRate = rate == fs;
@@ -1195,10 +1201,10 @@ struct Instrument {
 	double idxCoefCache[kSlots] = {};
 	float idxCoefDecay[kSlots] = {-1, -1, -1, -1, -1, -1};
 	double idxCoef(int s) {
-		const double d = slotDecay(s);
+		const double d = std::clamp(double(p.slot[s].pmIndexDecay), 0.001, 4.0);
 		if (float(d) != idxCoefDecay[s]) {
 			idxCoefDecay[s] = float(d);
-			idxCoefCache[s] = std::exp(-1.0 / (fs * std::max(0.001, 0.1 * d / 6.907755278982137)));
+			idxCoefCache[s] = std::exp(-1.0 / (fs * d / 6.907755278982137));
 		}
 		return idxCoefCache[s];
 	}

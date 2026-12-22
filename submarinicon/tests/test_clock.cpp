@@ -119,7 +119,7 @@ static void testStudyFixture(const char* path) {
 			if (pass == 1) {
 				for (double d : {6.0, 5.0, 4.0}) want.push_back(660.0 / d * std::exp2(off / 12.0));
 			} else {
-				const Voicing v = shapeVoicing(Min9);
+				const Voicing v = shapeVoicing(Min9NoRoot);
 				for (int i = 0; i < v.count; ++i) want.push_back(110.0 * std::exp2((v.semi[i] + off) / 12.0));
 			}
 			std::istringstream tones(f[11]);

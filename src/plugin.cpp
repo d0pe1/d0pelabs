@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "plugin.hpp"
 
+#include <osdialog.h>
+
+#include <algorithm>
+
 Plugin* pluginInstance;
 
 FdamSettings& fdamSettings() {
@@ -112,4 +116,78 @@ PanelLabel* addLabel(app::ModuleWidget* w, math::Vec centerMm, const std::string
 	l->box.pos = mm2px(centerMm).minus(l->box.size.div(2));
 	w->addChild(l);
 	return l;
+}
+
+// ---- The shared wavetable browser ----
+
+static void addPaged(Menu* menu, const std::vector<std::string>& items,
+                     std::function<void(Menu*, const std::string&)> add, bool stems) {
+	const size_t page = 32;
+	auto name = [=](const std::string& p) { return stems ? system::getStem(p) : system::getFilename(p); };
+	if (items.size() <= page) {
+		for (const std::string& it : items) add(menu, it);
+		return;
+	}
+	for (size_t i = 0; i < items.size(); i += page) {
+		std::vector<std::string> chunk(items.begin() + i, items.begin() + std::min(items.size(), i + page));
+		menu->addChild(createSubmenuItem(name(chunk.front()) + "  ...  " + name(chunk.back()), "", [=](Menu* sub) {
+			for (const std::string& it : chunk) add(sub, it);
+		}));
+	}
+}
+
+// One folder: subfolders as submenus (read when opened), .wav files as items.
+static void addWavetableDir(Menu* menu, const std::string& dir, std::function<bool(const std::string&)> isCurrent,
+                            std::function<void(const std::string&)> pick) {
+	std::vector<std::string> dirs, files;
+	for (const std::string& e : system::getEntries(dir)) {
+		if (system::isDirectory(e)) dirs.push_back(e);
+		else if (string::lowercase(system::getExtension(e)) == ".wav") files.push_back(e);
+	}
+	auto byName = [](const std::string& a, const std::string& b) {
+		return string::lowercase(system::getFilename(a)) < string::lowercase(system::getFilename(b));
+	};
+	std::sort(dirs.begin(), dirs.end(), byName);
+	std::sort(files.begin(), files.end(), byName);
+	addPaged(menu, dirs, [=](Menu* to, const std::string& d) {
+		to->addChild(createSubmenuItem(system::getFilename(d), "", [=](Menu* sub) { addWavetableDir(sub, d, isCurrent, pick); }));
+	}, false);
+	addPaged(menu, files, [=](Menu* to, const std::string& f) {
+		to->addChild(createCheckMenuItem(system::getStem(f), "", [=]() { return isCurrent(f); }, [=]() { pick(f); }));
+	}, true);
+	if (dirs.empty() && files.empty()) menu->addChild(createMenuLabel("(no .wav files)"));
+}
+
+std::string wavetableFolderLabel(const std::string& path) {
+	const std::string parent = system::getFilename(system::getDirectory(path));
+	return (parent.empty() ? "" : parent + "/") + system::getFilename(path);
+}
+
+void appendWavetableBrowser(ui::Menu* menu, std::function<bool(const std::string&)> isCurrent,
+                            std::function<void(const std::string&)> pick) {
+	const auto& roots = fdamSettings().wavetableRoots;
+	if (roots.empty()) menu->addChild(createMenuLabel("No wavetable folders yet: add one under Wavetable folders"));
+	for (const std::string& r : roots)
+		menu->addChild(createSubmenuItem(wavetableFolderLabel(r), "", [=](Menu* sub) { addWavetableDir(sub, r, isCurrent, pick); }));
+}
+
+void appendWavetableFolders(ui::Menu* menu) {
+	for (const std::string& r : fdamSettings().wavetableRoots) {
+		menu->addChild(createSubmenuItem(wavetableFolderLabel(r), "", [=](Menu* s2) {
+			s2->addChild(createMenuLabel(r));
+			s2->addChild(createMenuItem("Remove from the list", "", [=]() {
+				auto& roots = fdamSettings().wavetableRoots;
+				roots.erase(std::remove(roots.begin(), roots.end(), r), roots.end());
+				fdamSettings().save();
+			}));
+		}));
+	}
+	menu->addChild(createMenuItem("Add folder...", "", [=]() {
+		char* p = osdialog_file(OSDIALOG_OPEN_DIR, nullptr, nullptr, nullptr);
+		if (!p) return;
+		auto& roots = fdamSettings().wavetableRoots;
+		if (std::find(roots.begin(), roots.end(), std::string(p)) == roots.end()) roots.push_back(p);
+		fdamSettings().save();
+		std::free(p);
+	}));
 }

@@ -195,13 +195,13 @@ static void testLocks() {
 // Shape override and velocity per step.
 static void testShapeVelocity() {
 	Params p = plain();
-	p.stepData[1][1].shape = Sus9;
+	p.stepData[1][1].shape = Sus9NoRoot;
 	p.stepData[1][2].velocity = 0.5f;
 	auto ins = make(p);
 	run(*ins, 100);
 	CHECK(ins->slot[4].shapeNow == Single, "default shape");
 	run(*ins, 6000);
-	CHECK(ins->slot[4].shapeNow == Sus9 && ins->slot[4].tones == 4, "step shape");
+	CHECK(ins->slot[4].shapeNow == Sus9NoRoot && ins->slot[4].tones == 4, "step shape");
 	run(*ins, 6000);
 	CHECK(ins->slot[4].shapeNow == Single && std::fabs(ins->slot[4].accent - 0.4) < 1e-6, "velocity 0.5: %g", ins->slot[4].accent);
 }

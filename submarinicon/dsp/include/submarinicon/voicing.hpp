@@ -13,15 +13,27 @@
 namespace submarinicon {
 
 constexpr int kMaxTones = 8;
-constexpr int kShapes = 10;
+constexpr int kShapes = 15;
 constexpr int kMaxCopies = 7;
 
-// Learned: the slot's own chord, sampled by LEARN (stored per slot).
-enum Shape : int { Single = 0, Min9, Min11, Maj9, Sus9, Min69, Dom9, Fifth, JustMin9, Learned };
+// Chords built on the slot's note (its root sounds unless the name says
+// "no root"; the rootless ones are the design study's, for a bass that plays
+// the root). Learned: the slot's own chord, sampled by LEARN.
+enum Shape : int {
+	Single = 0, Fifth, Minor, Minor7, Minor9, Minor11, Sus2, Sus4, Major7, Dom7,
+	Min9NoRoot, Sus9NoRoot, JustMinor7, JustMin9NoRoot, Learned
+};
 
 inline const char* shapeName(int s) {
-	static const char* n[kShapes] = {"Single", "Minor 9", "Minor 11", "Major 9", "Sus 9",
-	                                 "Minor 6/9", "Dominant 9", "Fifth", "Just minor 9", "Learned"};
+	static const char* n[kShapes] = {"Single note", "Root + 5th", "Minor", "Minor 7", "Minor 9", "Minor 11",
+	                                 "Sus 2", "Sus 4", "Major 7", "Dominant 7", "Minor 9 (no root)",
+	                                 "Sus 9 (no root)", "Minor 7 (just)", "Minor 9 (just, no root)", "Learned"};
+	return n[std::clamp(s, 0, kShapes - 1)];
+}
+// Short names for the panel's text switches.
+inline const char* shapeShort(int s) {
+	static const char* n[kShapes] = {"NOTE", "5TH", "MIN", "MIN7", "MIN9", "MIN11", "SUS2", "SUS4",
+	                                 "MAJ7", "DOM7", "m9 noR", "sus9 noR", "m7 just", "m9 just", "LEARNED"};
 	return n[std::clamp(s, 0, kShapes - 1)];
 }
 
@@ -50,14 +62,19 @@ inline Voicing shapeVoicing(int s) {
 	};
 	switch (std::clamp(s, 0, kShapes - 1)) {
 		case Single: set({0}); break;
-		case Min9: set({3, 10, 14, 19}); break;
-		case Min11: set({3, 10, 14, 17, 19}); break;
-		case Maj9: set({4, 11, 14, 19}); break;
-		case Sus9: set({5, 10, 14, 19}); break;
-		case Min69: set({3, 9, 14, 19}); break;
-		case Dom9: set({4, 10, 14, 19}); break;
 		case Fifth: set({0, 7, 12}); break;
-		case JustMin9:
+		case Minor: set({0, 3, 7}); break;
+		case Minor7: set({0, 3, 7, 10}); break;
+		case Minor9: set({0, 3, 7, 10, 14}); break;
+		case Minor11: set({0, 7, 10, 15, 17}); break;  // open: root, 5th, 7th, minor 3rd and 11th above
+		case Sus2: set({0, 2, 7}); break;
+		case Sus4: set({0, 5, 7}); break;
+		case Major7: set({0, 4, 7, 11}); break;
+		case Dom7: set({0, 4, 7, 10}); break;
+		case Min9NoRoot: set({3, 10, 14, 19}); break;
+		case Sus9NoRoot: set({5, 10, 14, 19}); break;
+		case JustMinor7: set({0.0, 12.0 * std::log2(6.0 / 5), 12.0 * std::log2(3.0 / 2), 12.0 * std::log2(9.0 / 5)}); break;
+		case JustMin9NoRoot:
 			set({12.0 * std::log2(6.0 / 5), 12.0 * std::log2(9.0 / 5), 12.0 * std::log2(9.0 / 4), 12.0 * std::log2(3.0)});
 			break;
 		case Learned: set({0}); break;  // the instrument substitutes the slot's learned chord

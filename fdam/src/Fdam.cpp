@@ -801,54 +801,6 @@ static std::string modelText(Fdam* module, int which) {
 
 // Adds `items` to `menu` with `add`; more than 32 are split into pages
 // ("First ... Last" submenus) so no menu grows taller than the screen.
-static void addPaged(Menu* menu, const std::vector<std::string>& items,
-                     std::function<void(Menu*, const std::string&)> add, bool stems) {
-	const size_t page = 32;
-	auto name = [=](const std::string& p) { return stems ? system::getStem(p) : system::getFilename(p); };
-	if (items.size() <= page) {
-		for (const std::string& it : items) add(menu, it);
-		return;
-	}
-	for (size_t i = 0; i < items.size(); i += page) {
-		std::vector<std::string> chunk(items.begin() + i, items.begin() + std::min(items.size(), i + page));
-		menu->addChild(createSubmenuItem(name(chunk.front()) + "  ...  " + name(chunk.back()), "", [=](Menu* sub) {
-			for (const std::string& it : chunk) add(sub, it);
-		}));
-	}
-}
-
-// One folder of the wavetable browser: subfolders as submenus (read when
-// opened), .wav files as items; long lists of either are paged.
-static void addWavetableDir(Menu* menu, Fdam* m, int v, const std::string& dir) {
-	std::vector<std::string> dirs, files;
-	for (const std::string& e : system::getEntries(dir)) {
-		if (system::isDirectory(e)) dirs.push_back(e);
-		else if (string::lowercase(system::getExtension(e)) == ".wav") files.push_back(e);
-	}
-	auto byName = [](const std::string& a, const std::string& b) {
-		return string::lowercase(system::getFilename(a)) < string::lowercase(system::getFilename(b));
-	};
-	std::sort(dirs.begin(), dirs.end(), byName);
-	std::sort(files.begin(), files.end(), byName);
-	addPaged(menu, dirs, [=](Menu* to, const std::string& d) {
-		to->addChild(createSubmenuItem(system::getFilename(d), "", [=](Menu* sub) { addWavetableDir(sub, m, v, d); }));
-	}, false);
-	addPaged(menu, files, [=](Menu* to, const std::string& f) {
-		to->addChild(createCheckMenuItem(
-		    system::getStem(f), "", [=]() { return m->tablePath[v] == f; },
-		    [=]() {
-			    if (m->setTable(v, f)) m->params[Fdam::VCO1_MODEL_PARAM + v].setValue(float(fdam::Osc::Wavetable));
-		    }));
-	}, true);
-	if (dirs.empty() && files.empty()) menu->addChild(createMenuLabel("(no .wav files)"));
-}
-
-// "Serum 2 Presets/Tables" for a long folder path.
-static std::string folderLabel(const std::string& path) {
-	const std::string parent = system::getFilename(system::getDirectory(path));
-	return (parent.empty() ? "" : parent + "/") + system::getFilename(path);
-}
-
 struct FdamWidget : ModuleWidget {
 	// The step knob pages: A = pitch / velocity, B = probability / ratchets.
 	// The step knob pages: pitch/velocity, probability/ratchets, locks A/B, locks C/D.
@@ -900,10 +852,11 @@ struct FdamWidget : ModuleWidget {
 				    }));
 				if (!m->tableError[v].empty()) sub->addChild(createMenuLabel("Last load: " + m->tableError[v]));
 				sub->addChild(new MenuSeparator);
-				const auto& roots = fdamSettings().wavetableRoots;
-				if (roots.empty()) sub->addChild(createMenuLabel("No wavetable folders: add one under Wavetable folders"));
-				for (const std::string& r : roots)
-					sub->addChild(createSubmenuItem(folderLabel(r), "", [=](Menu* s2) { addWavetableDir(s2, m, v, r); }));
+				appendWavetableBrowser(
+				    sub, [=](const std::string& p) { return m->tablePath[v] == p; },
+				    [=](const std::string& p) {
+					    if (m->setTable(v, p)) m->params[Fdam::VCO1_MODEL_PARAM + v].setValue(float(fdam::Osc::Wavetable));
+				    });
 			}));
 		}
 		menu->addChild(modeMenu("1 > 2 interaction", kInteractionNames, Fdam::INTERACTION_PARAM));
@@ -926,26 +879,7 @@ struct FdamWidget : ModuleWidget {
 			sub->addChild(new MenuSeparator);
 			sub->addChild(createMenuItem("Clear all locks", "", [=]() { m->clearLocks(); }));
 		}));
-		menu->addChild(createSubmenuItem("Wavetable folders", "", [=](Menu* sub) {
-			for (const std::string& r : fdamSettings().wavetableRoots) {
-				sub->addChild(createSubmenuItem(folderLabel(r), "", [=](Menu* s2) {
-					s2->addChild(createMenuLabel(r));
-					s2->addChild(createMenuItem("Remove from the list", "", [=]() {
-						auto& roots = fdamSettings().wavetableRoots;
-						roots.erase(std::remove(roots.begin(), roots.end(), r), roots.end());
-						fdamSettings().save();
-					}));
-				}));
-			}
-			sub->addChild(createMenuItem("Add folder...", "", [=]() {
-				char* p = osdialog_file(OSDIALOG_OPEN_DIR, nullptr, nullptr, nullptr);
-				if (!p) return;
-				auto& roots = fdamSettings().wavetableRoots;
-				if (std::find(roots.begin(), roots.end(), std::string(p)) == roots.end()) roots.push_back(p);
-				fdamSettings().save();
-				std::free(p);
-			}));
-		}));
+		menu->addChild(createSubmenuItem("Wavetable folders", "", [=](Menu* sub) { appendWavetableFolders(sub); }));
 		menu->addChild(createIndexSubmenuItem(
 		    "Anti-aliasing", {"Off", "Normal: 96 kHz inside (default)", "High: 192 kHz inside"},
 		    [=]() { return m->oversample == 4 ? 2 : m->oversample == 2 ? 1 : 0; },

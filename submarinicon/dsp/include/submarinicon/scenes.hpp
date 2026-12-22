@@ -28,7 +28,7 @@ inline Params divideScene() {
 		p.slot[s] = SlotParams{};
 		p.slot[s].engine = Engine::Divide;
 		p.slot[s].dest = Dest::Classic;
-		p.slot[s].level = (s % 3 == 0) ? 0.f : 0.5f;  // parents muted: they stay the tuning reference
+		p.slot[s].level = (s % 3 == 0) ? 0.f : 0.8f;  // parents muted: they stay the tuning reference
 	}
 	p.rhythm[0] = knobForDen(4);
 	p.rhythm[1] = knobForDen(3);
@@ -44,9 +44,14 @@ inline Params divideScene() {
 	p.autoRhythm = -1;
 	p.dry = 1.f;
 	p.ret = 0.f;
+	p.volume = 1.f;
+	p.drive = 1.6f;
+	p.main = 1.f;
 	return p;
 }
 
+// The 145 BPM study (render.js), kept for the tests and the render tool; the
+// rootless chords and moving roots are the study's, not a preset.
 // The 145 BPM study (render.js): `pass` 1..5 is Dividers, Minor 9,
 // Wavetable, Unison, Dub sends. A1 is the 55 Hz centred bass on R1 (tick 2
 // mod 4), the upper stab is B1 on R2 /3 or R3 /5, R4 /8 accents.
@@ -91,7 +96,7 @@ inline Params dubScene(int pass = 5) {
 	stab.dest = Dest::Stab;
 	stab.level = 1.f;
 	stab.strike = StrikeSrc::LaneB;
-	stab.shape = pass >= 2 ? Min9 : Single;
+	stab.shape = pass >= 2 ? Min9NoRoot : Single;
 	stab.copies = pass >= 4 ? 5 : 1;
 	stab.detuneCents = 8.f;
 	stab.width = 0.78f;
@@ -123,6 +128,88 @@ inline Params dubScene(int pass = 5) {
 	p.main = 0.78f;
 	// The classic path is silent in the dub scenes.
 	p.volume = 0.f;
+	return p;
+}
+
+// ---- Playable presets (presets/SUBMARINICON, and the module's defaults) ----
+
+// Dub techno chord: a minor 7 stab on A over the 55 Hz A bass, every dotted
+// eighth (R2 /3), each stab into the 3/16 echo. Root and bass stay together.
+inline Params dubTechnoScene() {
+	Params p = dubScene(5);
+	p.bpm = 122.f;
+	p.group[1].assignParent = false;
+	for (float& v : p.group[1].steps) v = 0.f;
+	p.routes[1] = 2u;          // R2 only
+	p.autoRhythm = 1;          // every stab is thrown
+	SlotParams& st = p.slot[4];
+	st.shape = Minor7;
+	st.answerShape = -1;
+	st.copies = 3;
+	st.detuneCents = 6.f;
+	st.width = 0.6f;
+	st.position = 0.3f;
+	st.scan = 0.35f;
+	st.decay = 0.8f;
+	p.feedback = 0.58f;
+	p.ret = 0.6f;
+	p.dry = 0.8f;
+	p.stabCutoffHz = 420.f;
+	p.stabEnvOct = 3.f;
+	p.stabRes = 0.3f;
+	return p;
+}
+
+// Minor 9 wash: wide unison, long chords, Lead voice leading into a minor 11
+// on R3 (the voices move to the nearest notes, no slide), a longer echo.
+inline Params minorWashScene() {
+	Params p = dubTechnoScene();
+	p.routes[1] = 2u | 4u;
+	p.autoRhythm = 2;
+	SlotParams& st = p.slot[4];
+	st.shape = Minor9;
+	st.answerShape = Minor11;
+	st.answerRhythm = 2;
+	st.copies = 5;
+	st.detuneCents = 10.f;
+	st.width = 0.85f;
+	st.decay = 1.6f;
+	st.change = Change::Lead;
+	st.leadGlide = 0.f;
+	p.feedback = 0.7f;
+	p.ret = 0.7f;
+	p.delaySixteenths = 6;
+	return p;
+}
+
+// Modal chords: a struck minor 7, ringing like tuned metal bars.
+inline Params modalScene() {
+	Params p = dubTechnoScene();
+	SlotParams& st = p.slot[4];
+	st.engine = Engine::Modal;
+	st.copies = 1;
+	st.decay = 1.2f;
+	st.modalMaterial = 0.55f;
+	st.modalStrike = 0.25f;
+	st.modalDamping = 0.4f;
+	p.stabCutoffHz = 2500.f;
+	p.stabEnvOct = 1.f;
+	return p;
+}
+
+// PM keys: a minor 9 on two-operator PM, the index falling fast after each strike.
+inline Params pmScene() {
+	Params p = dubTechnoScene();
+	SlotParams& st = p.slot[4];
+	st.engine = Engine::Pm;
+	st.shape = Minor9;
+	st.copies = 1;
+	st.pmRatio = 0.5724f;  // 2.01 : 1
+	st.pmIndex = 2.2f;
+	st.pmIndexDecay = 0.07f;
+	st.decay = 0.6f;
+	p.stabCutoffHz = 1800.f;
+	p.stabEnvOct = 1.5f;
 	return p;
 }
 

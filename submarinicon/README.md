@@ -5,34 +5,36 @@ oscillators, each with two children at exact integer divisions, four clock divid
 four-step lanes, and six **slots** (A0 A1 A2 B0 B1 B2) that decide what each division sounds like,
 which notes speak together, and which of those hits go to the echo.
 
-The first patch is the one it was built for: a 55 Hz A holds the centre, a rootless minor ninth
-answers on one rhythm, a suspended ninth on another, and THROW sends a single stab into a
-ping-pong echo that keeps its pitch after you change the chord.
+Out of the box it plays a dub techno chord: a 55 Hz A holds the bass, a minor 7 stab on the same
+root answers every dotted eighth, and every stab goes into a ping-pong echo that keeps its pitch
+after you change the chord.
 
 60 HP. Part of [d0pe.labs](../README.md). The design brief is [docs/DESIGN.md](docs/DESIGN.md);
 everything the brief leaves open is decided in [docs/LEDGER.md](docs/LEDGER.md).
 
 ## Start here
 
-1. Add SUBMARINICON. It plays on its own (internal clock, 145 BPM): A1 is the bass on R1, B1 the
-   minor 9 stab on R2 /3 and R3 /5, R3 hits are thrown to the echo (AUTO R3).
-2. Patch MAIN L (and R for stereo) to your mixer.
-3. Click **B1** and change ANSWER to *Sus 9*: every R3 hit now plays the suspended voicing. One
-   voice moves two semitones; G3, B3 and E4 stay.
-4. Set lane B's logic to **ONE**: when R2 and R3 land together, neither plays; the echo fills the
-   hole. ANY brings the hit back, ALL keeps only the meetings.
-5. Set AUTO to OFF, tap **THROW** just before a stab, pull DRY to zero, change the chord. The old
-   chord keeps ringing in the echo.
+1. Add SUBMARINICON. It plays on its own (internal clock, 122 BPM): A1 is the bass, B1 the minor 7
+   stab on R2 (every third sixteenth), every stab thrown into the echo (AUTO).
+2. Patch MAIN L (and R for stereo) to your mixer. Patch a clock into CLOCK (sixteenths, or set its
+   pulses per quarter in the menu) and RESET to follow your DAW.
+3. Click **B1**: the editor shows only what this slot's engine and output use. Try CHORD (MIN,
+   MIN7, MIN9, MIN11, SUS2, SUS4, ...): the display spells out the notes.
+4. Turn on R3 for lane B and set ANSWER to MIN11 on R3: hits that include R3 play the 11th.
+5. Set AUTO to OFF, tap **THROW** just before a stab, pull DRY down, change the chord: the old chord
+   keeps ringing in the echo.
 
-The menu's **Scenes** put the study's passes and a **DIVIDE** dry reference (six dividers into the
-ladder, no chords, no echo) on the panel; each is one undo step.
+Rack's **Presets** menu has the starting points: Dub Techno Chord, Minor 9 Wash, Modal Chords, PM
+Keys and Reference Dividers (the original instrument: six divided waves through the ladder).
 
 ## How it is organised
 
-**Groups A and B.** FREQ sets the parent (C4..C8, about 262-4186 Hz). The two DIV knobs pick
-integer denominators 16 (counter-clockwise) .. 1 (clockwise); the readout shows the divisor and
-the frequency. The WAVE switch is the reference's: square for all three, middle (parent pulse,
-children saw, the first child's saw modulating the parent's pulse width), or saw for all. The
+**Groups A and B.** PARENT sets the group's top note (C4..C8). The two DIV knobs pick whole-number
+divisions 16 (counter-clockwise) .. 1 (clockwise); each readout shows the division and the note it
+makes, with cents where it falls between equal-tempered notes (660 Hz / 5 is C3 +16). These are
+the roots the slots build on. The WAVE switch shapes the divided wave (square for all three,
+middle: parent pulse with the first child's saw moving its width, or saw for all); it only
+matters for slots whose engine is DIVIDE, and it dims when none is. The
 three LEVELS are the reference mixer; the slot names above them select the slot in the editor.
 SEQ A/B to: which of parent, first and second divisor the lane's steps move (all eight
 combinations work).
@@ -59,53 +61,35 @@ is set.
 
 Every step edit is one undo step.
 
-**Slot editor.** Each of the six slots keeps its own parameters; the editor shows the selected
-one.
+**Slot editor.** Click a slot name (in the groups or above the editor). The editor shows only
+the controls that slot's engine and output use, and they rearrange as you change them: a slot
+set to OFF shows only ENGINE; DETUNE and WIDTH appear with more than one VOICE; GLIDE with LEAD;
+the wavetable, PM and Modal controls with their engine. Every slot and engine keeps its own
+parameters, so MIDI-Map and automation never change meaning.
 
 | Control | What it does |
 | --- | --- |
-| ENGINE | Divide (the reference divided wave at the anchor), Sine, Triangle, Saw, Pulse, Wavetable, External (EXT A/B), Off, PM, Modal |
-| DEST | Classic (mixer, ladder, shared VCA), Bass (mono, centred, own contour, never sent), Stab (stereo, own contour, filter pair, send) |
-| CHORD | Single, Minor 9, Minor 11, Major 9, Sus 9, Minor 6/9, Dominant 9, Fifth, Just minor 9 (6/5, 9/5, 9/4, 3), Learned |
-| ANSWER / ANS ON | the chord a strike plays when that rhythm is in its tick |
-| STRIKE | what articulates a Bass or Stab slot: lane A, lane B, R1-R4, the trigger bus, silent. A STRK A/B cable replaces it for the group |
-| LIFT | the lowest tone up by octaves until it is above the top (C3 in a minor 9 on A2 lands on C5) |
-| INVERT | the bottom tone up exactly one octave (C3 to C4, between B3 and E4); negative takes the top down |
-| COPIES, DETUNE, WIDTH | unison 1/3/5/7 per tone, outer deviation in cents, stereo spread; the centre copy stays exact |
-| POSITION, SCAN, SPREAD | wavetable frame, how far the strike contour scans it, how far apart the chord's ranks read (PM and Modal: see Engines) |
-| TRANSP | semitones after the division |
-| DECAY | the Bass / Stab contour (60 dB) |
+| ENGINE | DIVIDE (the divided wave itself), SINE, TRI, SAW, PULSE, TABLE (wavetable), PM, MODAL, EXT (the EXT input), OFF |
+| OUTPUT | CLASSIC (the mixer, ladder filter and VCA, played by the classic contours), BASS (mono, centred, never in the echo), STAB (stereo, stab filter, echo send) |
+| PLAYED BY | what strikes a Bass or Stab slot: lane A, lane B, a rhythm R1-R4, the trigger bus; a STRK A/B cable replaces it |
+| DECAY | how long a Bass or Stab hit rings (and a Modal note's ring time) |
+| CHORD | NOTE, 5TH (root, fifth, octave), MIN, MIN7, MIN9, MIN11, SUS2, SUS4, MAJ7, DOM7, the design study's rootless voicings (for a bass that plays the root), MIN7 in just intonation, LEARNED |
+| ANSWER, ANSWER ON | another chord for hits that include that rhythm |
+| CHANGE, GLIDE | HIT plays each new chord whole; LEAD moves the sounding notes to the nearest notes of the next chord (shared notes stay and keep their phase), with an optional glide |
+| LIFT, INVERT, TRANSPOSE | lift: the lowest note goes above the top; invert: the bottom note up one octave (negative: the top down); semitones |
+| VOICES, DETUNE, WIDTH | unison voices per note (1, 3, 5, 7), their detune in cents and stereo spread; the centre voice stays exact |
+| STRUM, STRUM DIR | the chord's notes start up to 32 ms apart, upward, downward or from the outside in |
+| TABLE, POSITION, SCAN, SPREAD | the wavetable (click: the same browser as FDAM's, with your wavetable folders), the frame, how far a hit sweeps it, how far apart the chord's notes read it |
+| RATIO, INDEX, INDEX DEC, FEEDBACK | PM: the modulator's ratio (1/8..16), the modulation index, how fast it falls after a hit, feedback |
+| MATERIAL, STRIKE, DAMPING | Modal: from string to bar, where it is struck, how much faster the upper modes die |
+| LEARN | the polyphonic LEARN V cable becomes this slot's LEARNED chord (press, or trigger LEARN) |
 
-Chord, answer, lift, invert and transpose take effect **on the next strike** (the sounding chord
-and its echoes keep their notes); *Live edit* in the menu makes them immediate. Copies, detune,
-width and spread act at once.
+Chord, answer, lift, invert and transpose take effect **on the next hit**, so a ringing chord and
+its echoes keep their notes; the menu can make them immediate. The display shows the slot's root
+as a note (and the division it comes from) and the notes of its chord.
 
-**MORE** (top right of the editor) shows the slot's second page:
-
-- **CHANGE**: HIT plays each new chord whole. LEAD moves the sounding voices to the nearest notes
-  of the new chord (each may shift an octave; shared notes stay, keep their phase and do not
-  click), with GLIDE (0-250 ms) between them; new notes ramp in over 2 ms, dropped ones fade over
-  5 ms.
-- **STRUM** and STRUM DIR: the chord's notes start 0-32 ms apart, upward, downward or from the
-  outside in; all unison copies of a note start together.
-- **LEARN**: press (or trigger the LEARN jack) and the polyphonic LEARN V cable becomes this
-  slot's chord: intervals from the slot's anchor (or from the lowest note, in the menu), sorted,
-  notes within a cent merged, the first eight kept. Set CHORD (or ANSWER) to *Learned* to play it.
-  An empty cable leaves the chord as it was. The learned chord is saved with the patch.
-- The slot's wavetable: built-in, or a WAV you load from the menu (Serum tables and single
-  cycles, as in FDAM). A table that is missing when a patch loads falls back to the built-in one
-  and says so here. Swaps crossfade over 5 ms.
-
-**Engines** beyond the VA and wavetable ones: **PM** (two operators per note: POSITION is the
-modulator ratio 1/8..16, SCAN the index up to 8 radians, falling with the strike to 7 %, SPREAD
-the modulator feedback) and **Modal** (eight resonators per note struck by a short noise burst:
-POSITION is the material from string to bar, SCAN the strike point, SPREAD how much faster the
-upper modes die; DECAY is the ring time). A PM copy costs two oscillators of the capacity, a modal
-copy four. Modal sounds on the Bass and Stab buses. **External** takes EXT A/B: a mono cable
-sounds once; a polyphonic one feeds one channel per chord note (missing channels are silent), for
-example from the PITCH / GATE outputs through a polyphonic oscillator and back.
-
-**Voice + dub.** The classic path: CUTOFF, RES, DRIVE (the mixer saturates as you open more
+**Voice + dub.** The upper half dims when no slot plays the classic path, the lower half when no
+slot plays stabs. The classic path: CUTOFF, RES, DRIVE (the mixer saturates as you open more
 levels), VOLUME, the two contours (F ATK, F DEC, F DEPTH; A ATK, A DEC) and EG mode ON / OFF / HELD.
 Each contour refuses new triggers during its own attack, so a slow filter swell survives fast
 amp articulations. The stab bus: STAB CUT (resting cutoff), STAB RES, GESTURE (how many octaves a
@@ -178,17 +162,13 @@ jack sits) or in the menu.
 
 ## Menu
 
-Scenes; PAIR (each rhythm follows its child's divisor: A1 R1, A2 R2, B1 R3, B2 R4, so pitch
-ratios become event-count ratios); MEET members; accent rhythm (default R4); rhythm phases;
-clock settings; live edit; oscillator capacity (48 / 96 / 192 copies, the bass and each note's
-centre copy first); which slot PITCH / GATE follow; LEARN from the lowest note; the selected
-slot's wavetable; MIDI; the echo return (Audio, Re-strikes, Both) and whether re-strikes climb
-an inversion each time; echo sync; jack levels.
-
-**Re-strikes** are an echo made of events instead of audio: every stab that would be sent comes
-back after the echo time as a new strike of the same chord (or one inversion higher each time),
-FEEDBK quieter each generation, at most four. Stop ends them; the audio echo, in Both, keeps
-ringing.
+Only settings that have no knob: the CLOCK input's pulses per quarter and whether a faster clock
+is divided to sixteenths; which rhythm accents, which rhythms count for MEET, rhythm offsets, and
+whether the rhythms follow the divisors (each rhythm's division then equals its slot's divisor,
+so pitch ratios become rhythm ratios); whether chord edits sound immediately; LEARN from the
+lowest note; which slot the PITCH / GATE outputs follow; whether the echo returns audio,
+re-played chords (each stab comes back as a new, quieter hit of the same chord, up to four
+times) or both; the echo's clock sync; output levels; MIDI in.
 
 ## Numbers
 

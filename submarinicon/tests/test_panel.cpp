@@ -34,7 +34,8 @@ static void testIds() {
 	CHECK(P::CLEAR == 172, "CLEAR %d", int(P::CLEAR));
 	// 2.4 additions, after everything 2.3-era patches hold.
 	CHECK(P::A_STEP5 == 173 && P::B_STEP5 == 185 && P::PAGE_A == 197 && P::PAGE_B == 198 && P::GLIDE == 199, "2.4 steps");
-	CHECK(P::SLOT2_BASE == 200 && P::LEARN == 224 && P::NUM_PARAMS == 225, "NUM_PARAMS %d", int(P::NUM_PARAMS));
+	CHECK(P::SLOT2_BASE == 200 && P::LEARN == 224 && P::SLOT3_BASE == 225 && P::NUM_PARAMS == 267, "NUM_PARAMS %d",
+	      int(P::NUM_PARAMS));
 	CHECK(P::stepParam(0, 3) == P::A_STEP4 && P::stepParam(1, 0) == P::B_STEP1 && P::stepParam(1, 4) == 185 &&
 	          P::stepParam(1, 15) == 196,
 	      "step map");
@@ -63,6 +64,9 @@ static void roundTrip(const Params& s, const char* name) {
 		      "%s slot %d discrete", name, s2);
 		CHECK(a.change == b.change && a.leadGlide == b.leadGlide && a.strumMs == b.strumMs && a.strumDir == b.strumDir,
 		      "%s slot %d second block", name, s2);
+		CHECK(a.pmRatio == b.pmRatio && a.pmIndex == b.pmIndex && a.pmIndexDecay == b.pmIndexDecay && a.pmFeedback == b.pmFeedback &&
+		          a.modalMaterial == b.modalMaterial && a.modalStrike == b.modalStrike && a.modalDamping == b.modalDamping,
+		      "%s slot %d engines", name, s2);
 		CHECK(a.detuneCents == b.detuneCents && a.width == b.width && a.spread == b.spread && a.position == b.position &&
 		          a.scan == b.scan && a.transpose == b.transpose && near(a.decay, b.decay, 1e-4),
 		      "%s slot %d continuous (decay %g %g)", name, s2, a.decay, b.decay);

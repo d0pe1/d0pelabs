@@ -38,14 +38,19 @@ enum ParamId {
 	// 2.4: a second block of slot fields (6 x SLOT2_FIELDS), then LEARN
 	SLOT2_BASE,
 	LEARN = SLOT2_BASE + kSlots * 4,
-	NUM_PARAMS
+	// PM and Modal parameters per slot (6 x SLOT3_FIELDS)
+	SLOT3_BASE,
+	NUM_PARAMS = SLOT3_BASE + kSlots * 7
 };
+
+enum Slot3Field { FLD3_PM_RATIO = 0, FLD3_PM_INDEX, FLD3_PM_DECAY, FLD3_PM_FEEDBACK, FLD3_MATERIAL, FLD3_STRIKE_POS, FLD3_DAMPING, SLOT3_FIELDS };
 
 enum Slot2Field { FLD2_CHANGE = 0, FLD2_LEAD_GLIDE, FLD2_STRUM, FLD2_STRUM_DIR, SLOT2_FIELDS };
 static_assert(SLOT2_FIELDS == 4, "LEARN follows the second slot block");
 
 inline int slotParam(int slot, int field) { return SLOT_BASE + slot * SLOT_FIELDS + field; }
 inline int slot2Param(int slot, int field) { return SLOT2_BASE + slot * SLOT2_FIELDS + field; }
+inline int slot3Param(int slot, int field) { return SLOT3_BASE + slot * SLOT3_FIELDS + field; }
 // Step i (0..15) of lane / group g.
 inline int stepParam(int g, int i) {
 	return i < 4 ? A_STEP1 + g * (B_FREQ - A_FREQ) + i : A_STEP5 + g * 12 + (i - 4);
@@ -102,6 +107,13 @@ inline void toParams(const float* v, Params& p) {
 		sp.leadGlide = std::clamp(v[slot2Param(s, FLD2_LEAD_GLIDE)], 0.f, 0.25f);
 		sp.strumMs = std::clamp(v[slot2Param(s, FLD2_STRUM)], 0.f, 32.f);
 		sp.strumDir = StrumDir(std::clamp(int(std::lround(v[slot2Param(s, FLD2_STRUM_DIR)])), 0, 2));
+		sp.pmRatio = std::clamp(v[slot3Param(s, FLD3_PM_RATIO)], 0.f, 1.f);
+		sp.pmIndex = std::clamp(v[slot3Param(s, FLD3_PM_INDEX)], 0.f, 8.f);
+		sp.pmIndexDecay = std::clamp(v[slot3Param(s, FLD3_PM_DECAY)], 0.005f, 2.f);
+		sp.pmFeedback = std::clamp(v[slot3Param(s, FLD3_PM_FEEDBACK)], 0.f, 0.8f);
+		sp.modalMaterial = std::clamp(v[slot3Param(s, FLD3_MATERIAL)], 0.f, 1.f);
+		sp.modalStrike = std::clamp(v[slot3Param(s, FLD3_STRIKE_POS)], 0.f, 1.f);
+		sp.modalDamping = std::clamp(v[slot3Param(s, FLD3_DAMPING)], 0.f, 1.f);
 	}
 	p.glideSeconds = std::clamp(v[GLIDE], 0.f, 2.f);
 	for (int j = 0; j < kRhythms; ++j) p.rhythm[j] = v[RATE1 + j];
@@ -183,6 +195,13 @@ inline void fromParams(const Params& p, float* v) {
 		v[slot2Param(s, FLD2_LEAD_GLIDE)] = sp.leadGlide;
 		v[slot2Param(s, FLD2_STRUM)] = sp.strumMs;
 		v[slot2Param(s, FLD2_STRUM_DIR)] = float(int(sp.strumDir));
+		v[slot3Param(s, FLD3_PM_RATIO)] = sp.pmRatio;
+		v[slot3Param(s, FLD3_PM_INDEX)] = sp.pmIndex;
+		v[slot3Param(s, FLD3_PM_DECAY)] = sp.pmIndexDecay;
+		v[slot3Param(s, FLD3_PM_FEEDBACK)] = sp.pmFeedback;
+		v[slot3Param(s, FLD3_MATERIAL)] = sp.modalMaterial;
+		v[slot3Param(s, FLD3_STRIKE_POS)] = sp.modalStrike;
+		v[slot3Param(s, FLD3_DAMPING)] = sp.modalDamping;
 	}
 	for (int j = 0; j < kRhythms; ++j) v[RATE1 + j] = p.rhythm[j];
 	for (int l = 0; l < kLanes; ++l) {
