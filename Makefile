@@ -46,3 +46,19 @@ ifdef ARCH_LIN
 endif
 
 include $(RACK_DIR)/plugin.mk
+
+# Headless tests of every family: make RACK_DIR=<path to Rack-SDK> test
+# MINOTAUR's state and preset tests take jansson from the SDK's libRack (Linux: LD_LIBRARY_PATH;
+# Windows: Rack's folder on PATH).
+TEST_CXX = $(CXX) -std=c++17 -O2 -Wall -Wextra
+RACK_ABS = $(abspath $(RACK_DIR))
+test:
+	mkdir -p fdam/build minotaur/build rackbridge/build
+	cd fdam && $(TEST_CXX) -Idsp/include tests/test_dsp.cpp -o build/test_dsp && ./build/test_dsp
+	cd minotaur && $(TEST_CXX) -Idsp/include tests/test_seq.cpp -o build/test_seq && ./build/test_seq
+	cd minotaur && $(TEST_CXX) -Idsp/include tests/test_voice.cpp -o build/test_voice && ./build/test_voice
+	cd minotaur && $(TEST_CXX) -Idsp/include -Isrc -I$(RACK_ABS)/dep/include tests/test_state.cpp -o build/test_state -L$(RACK_ABS) -lRack && LD_LIBRARY_PATH=$(RACK_ABS) ./build/test_state
+	cd minotaur && $(TEST_CXX) -Idsp/include -Isrc -Itools -I$(RACK_ABS)/dep/include tests/test_presets.cpp -o build/test_presets -L$(RACK_ABS) -lRack && LD_LIBRARY_PATH=$(RACK_ABS) ./build/test_presets ../presets/MINOTAUR
+	cd rackbridge && $(TEST_CXX) -Icore/include core/test/test_core.cpp -o build/test_core -lpthread -lrt && ./build/test_core
+
+.PHONY: test
