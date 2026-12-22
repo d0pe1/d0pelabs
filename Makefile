@@ -1,14 +1,14 @@
-# d0pe.labs VCV Rack 2 plugin: FDAM, MINOTAUR, RACKTRAVOX and the rackbridge modules.
+# d0pe.labs VCV Rack 2 plugin: FDAM, MINOTAUR, RACKTRAVOX, MAMA64 and the rackbridge modules.
 # Build (Linux/macOS shell, or MSYS2 MINGW64 on Windows), after
 # `git submodule update --init --recursive rackbridge/third_party/link`:
 #   make RACK_DIR=<path to Rack-SDK>          # build
 #   make RACK_DIR=<path to Rack-SDK> dist     # .vcvplugin package in dist/
 # Each module family keeps its own DSP, tests and tools in its folder (fdam/, minotaur/,
-# racktravox/, rackbridge/; rackbridge's VST3 plug-ins for the DAW build with CMake from rackbridge/vst3/).
+# racktravox/, mama64/, rackbridge/; rackbridge's VST3 plug-ins for the DAW build with CMake from rackbridge/vst3/).
 # The shared plugin code (init, panel text) is in src/.
 RACK_DIR ?= ../..
 
-FLAGS += -Isrc -Ifdam/dsp/include -Iminotaur/dsp/include -Iminotaur/src -Iracktravox/dsp/include -Irackbridge/src -Irackbridge/core/include
+FLAGS += -Isrc -Ifdam/dsp/include -Iminotaur/dsp/include -Iminotaur/src -Iracktravox/dsp/include -Imama64/dsp/include -Irackbridge/src -Irackbridge/core/include
 
 # rackbridge: Ableton Link (header-only) and its bundled standalone Asio, configured the way
 # Link's cmake_include/ConfigureAbletonLink.cmake + ConfigureAsioStandalone.cmake do.
@@ -23,11 +23,13 @@ SOURCES += $(wildcard src/*.cpp)
 SOURCES += fdam/src/Fdam.cpp
 SOURCES += minotaur/src/Minotaur.cpp
 SOURCES += racktravox/src/Racktravox.cpp
+SOURCES += mama64/src/Mama64.cpp
 SOURCES += $(wildcard rackbridge/src/*.cpp)
 
 DISTRIBUTABLES += fdam/res
 DISTRIBUTABLES += minotaur/res
 DISTRIBUTABLES += racktravox/res
+DISTRIBUTABLES += mama64/res
 DISTRIBUTABLES += rackbridge/res
 DISTRIBUTABLES += presets
 DISTRIBUTABLES += LICENSE
@@ -67,5 +69,11 @@ test:
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_engine.cpp -o build/test_engine && ./build/test_engine
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_instrument.cpp -o build/test_instrument && ./build/test_instrument
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_stage4.cpp -o build/test_stage4 && ./build/test_stage4
+	mkdir -p mama64/build
+	cd mama64 && $(TEST_CXX) -Idsp/include tests/test_timing.cpp -o build/test_timing && ./build/test_timing
+	cd mama64 && $(TEST_CXX) -Idsp/include -I../fdam/dsp/include tests/test_voice.cpp -o build/test_voice && ./build/test_voice
+	cd mama64 && $(TEST_CXX) -Idsp/include tests/test_lanes.cpp -o build/test_lanes && ./build/test_lanes
+	cd mama64 && $(TEST_CXX) -Idsp/include tests/test_print.cpp -o build/test_print && ./build/test_print
+	cd mama64 && $(TEST_CXX) -Idsp/include -I../fdam/dsp/include tests/test_instrument.cpp -o build/test_instrument && ./build/test_instrument
 
 .PHONY: test

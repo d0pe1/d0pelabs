@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MAMA64 panel, 56 HP. Text is drawn at runtime (mama64/src/Mama64.cpp); coordinates in mm match it.
+     Rows: voice (10.5-29), accent/time/transport/pattern (30-44.5), lanes + PRINT (45-74),
+     step editor (75.5-94.5), patchbay (96-128; outputs shaded). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="284.48mm" height="128.5mm" viewBox="0 0 284.48 128.5">
+  <rect x="0" y="0" width="284.48" height="128.5" fill="#16181b"/>
+  <rect x="0" y="8.2" width="284.48" height="0.5" fill="#e05a7a"/>
+  <!-- voice: VCO | LFO | MIX | VCF | EG | OUTPUT -->
+  <rect x="2" y="10.5" width="59" height="18.8" rx="1.5" fill="#1f2226"/>
+  <rect x="62" y="10.5" width="23" height="18.8" rx="1.5" fill="#1c1f23"/>
+  <rect x="86" y="10.5" width="16" height="18.8" rx="1.5" fill="#1f2226"/>
+  <rect x="103" y="10.5" width="75" height="18.8" rx="1.5" fill="#1c1f23"/>
+  <rect x="179" y="10.5" width="37" height="18.8" rx="1.5" fill="#1f2226"/>
+  <rect x="217" y="10.5" width="65.48" height="18.8" rx="1.5" fill="#1c1f23"/>
+  <!-- accent | time | transport | pattern -->
+  <rect x="2" y="30" width="36" height="14.6" rx="1.5" fill="#1c1f23"/>
+  <rect x="39" y="30" width="107" height="14.6" rx="1.5" fill="#1f2226"/>
+  <rect x="147" y="30" width="78" height="14.6" rx="1.5" fill="#1c1f23"/>
+  <rect x="226" y="30" width="56.48" height="14.6" rx="1.5" fill="#24262b"/>
+  <!-- lanes | rests and lane read-out | PRINT 64 -->
+  <rect x="2" y="45.4" width="102" height="29" rx="1.5" fill="#1f2226"/>
+  <rect x="105" y="45.4" width="35" height="29" rx="1.5" fill="#1c1f23"/>
+  <rect x="141" y="45.4" width="141.48" height="29" rx="1.5" fill="#2a1d23"/>
+  <!-- step editor -->
+  <rect x="2" y="75.5" width="280.48" height="19" rx="1.5" fill="#1c1f23"/>
+  <!-- patchbay: row A inputs, row B inputs then outputs from column 9, row C outputs -->
+  <rect x="2" y="96" width="280.48" height="32" rx="1.5" fill="#1f2226"/>
+  <rect x="160.4" y="108.2" width="122" height="10" rx="1.2" fill="#3a1f29"/>
+  <rect x="2" y="119.5" width="280.48" height="8.5" rx="1.2" fill="#3a1f29"/>
+</svg>

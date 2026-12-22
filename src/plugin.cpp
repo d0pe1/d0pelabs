@@ -47,6 +47,7 @@ void init(Plugin* p) {
 	p->addModel(modelFdam);
 	p->addModel(modelMinotaur);
 	p->addModel(modelRacktravox);
+	p->addModel(modelMama64);
 	p->addModel(modelSend);
 	p->addModel(modelRecv);
 	p->addModel(modelLink);

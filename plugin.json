@@ -54,6 +54,18 @@
       "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/racktravox/README.md"
     },
     {
+      "slug": "MAMA64",
+      "name": "MAMA64",
+      "description": "Monophonic bass synth and 64-step sequencer: one oscillator with saw and pulse, ladder filter, accent and glide; four independent read positions (pitch, articulation, accent, colour) that can borrow from 64 patterns, step locks, swing, and PRINT 64 that keeps the last phrase as an editable pattern",
+      "tags": [
+        "Synth voice",
+        "Sequencer",
+        "Oscillator",
+        "Filter"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/mama64/README.md"
+    },
+    {
       "slug": "Send",
       "name": "SEND",
       "description": "Sends up to 16 channels to a DAW on the same computer (rackbridge Receive plug-in) through shared memory",

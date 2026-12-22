@@ -69,6 +69,11 @@ struct Params {
 	bool cvOnlyAccent = false;
 	PrintOptions print;
 	bool audition = false;
+	// Lane settings from the panel (the Rack module): applied to the playing
+	// pattern. Off, each pattern keeps its own (tests, the demo renderer).
+	bool lanesFromParams = false;
+	std::array<Lane, kLanes> lanes{};
+	bool keepRests = true;
 };
 
 struct Jacks {
@@ -202,6 +207,10 @@ struct Instrument {
 		if (want != res.active && want != pendingPattern) {
 			if (p.queueChange && tr.running()) pendingPattern = want;
 			else { res.active = want; pendingPattern = -1; }
+		}
+		if (p.lanesFromParams) {
+			bank[res.active].lanes = p.lanes;
+			bank[res.active].keepRests = p.keepRests;
 		}
 		res.perf.reference = p.reference;
 		res.audition = (p.audition && havePending) ? &pending.pattern : nullptr;

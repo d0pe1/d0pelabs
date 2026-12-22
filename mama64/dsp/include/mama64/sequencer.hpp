@@ -137,7 +137,12 @@ struct Tick {
 struct Transport {
 	Settings set;
 
-	void setSampleRate(double fs) { sampleRate = fs; rebase(); }
+	// Re-anchor the beat clock at the OLD rate first: beat time so far stays what it was, and
+	// from here on a quarter lasts the same time in samples of the new rate.
+	void setSampleRate(double fs) {
+		rebase();
+		sampleRate = fs;
+	}
 	void setBpm(double bpm) {
 		if (bpm == set.bpm) return;
 		rebase();

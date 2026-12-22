@@ -9,6 +9,7 @@ extern Plugin* pluginInstance;
 extern Model* modelFdam;
 extern Model* modelMinotaur;
 extern Model* modelRacktravox;
+extern Model* modelMama64;
 // rackbridge
 extern Model* modelSend;
 extern Model* modelRecv;
