@@ -257,7 +257,7 @@ struct Groover : Module {
 		switch (e) {
 			case groover::AgrError::None: break;
 			case groover::AgrError::Binary:
-				setStatus("UNSUPPORTED: binary .agr (newer Live)", STATUS_ERROR);
+				setStatus("UNSUPPORTED: binary .agr format", STATUS_ERROR);
 				return;
 			case groover::AgrError::Gzip:
 				setStatus("UNSUPPORTED: compressed .agr", STATUS_ERROR);
