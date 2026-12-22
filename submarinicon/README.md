@@ -56,6 +56,7 @@ is set.
 | Hits | 1-4 strikes spread over the time until the lane's next step (predicted from the rhythms and the clock); a new step or Stop cancels the rest |
 | Glide | the parent glides into this step's pitch over GLIDE (the transport row's knob) |
 | Chord | the chord this step's strikes play, before SHAPE and answers |
+| Inversion | added to the chord's inversion on this step (-3..+3) |
 | Velocity | the strike's level and filter gesture |
 | Lock 1-4 | while this step is the lane's current one (until the next accepted step, a rest too): a divisor of the lane's group, cutoff (+-octaves, classic and stab), decay (x 2^v), position, width, or Send (1: the step's stabs go to the echo, 0: never) |
 
@@ -74,9 +75,10 @@ parameters, so MIDI-Map and automation never change meaning.
 | PLAYED BY | what strikes a Bass or Stab slot: lane A, lane B, a rhythm R1-R4, the trigger bus; a STRK A/B cable replaces it |
 | DECAY | how long a Bass or Stab hit rings (and a Modal note's ring time) |
 | CHORD | NOTE, 5TH (root, fifth, octave), MIN, MIN7, MIN9, MIN11, SUS2, SUS4, MAJ7, DOM7, the design study's rootless voicings (for a bass that plays the root), MIN7 in just intonation, LEARNED |
-| ANSWER, ANSWER ON | another chord for hits that include that rhythm |
+| CHORD INV | the chord's inversion: +1 moves its bottom note up an octave, -1 its top note down |
+| ANSWER, ANSWER ON, ANSWER INV | another chord for hits that include that rhythm, with its own inversion |
 | CHANGE, GLIDE | HIT plays each new chord whole; LEAD moves the sounding notes to the nearest notes of the next chord (shared notes stay and keep their phase), with an optional glide |
-| LIFT, INVERT, TRANSPOSE | lift: the lowest note goes above the top; invert: the bottom note up one octave (negative: the top down); semitones |
+| LIFT, TRANSPOSE | lift: the lowest note goes above the top; semitones |
 | VOICES, DETUNE, WIDTH | unison voices per note (1, 3, 5, 7), their detune in cents and stereo spread; the centre voice stays exact |
 | STRUM, STRUM DIR | the chord's notes start up to 32 ms apart, upward, downward or from the outside in |
 | TABLE, POSITION, SCAN, SPREAD | the wavetable (click: the same browser as FDAM's, with your wavetable folders), the frame, how far a hit sweeps it, how far apart the chord's notes read it |

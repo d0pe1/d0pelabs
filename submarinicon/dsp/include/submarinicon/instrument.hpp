@@ -57,6 +57,7 @@ struct SlotParams {
 	int shape = Single;         // default chord
 	int answerShape = -1;       // -1: none
 	int answerRhythm = 2;       // R3
+	int answerInvert = 0;       // the answer chord's own inversion (the main chord has `invert`)
 	int lift = 0, invert = 0;
 	int copies = 1;             // 1 3 5 7
 	float detuneCents = 8.f;    // outer copy deviation
@@ -234,7 +235,7 @@ struct SlotState {
 
 struct Restrike {
 	int64_t due = 0;
-	int slot = 0, shape = 0, gen = 0;
+	int slot = 0, shape = 0, gen = 0, invert = 0;
 	float velocity = 0.f;
 };
 
@@ -570,17 +571,23 @@ struct Instrument {
 
 	// A strike: the chord (step override, SHAPE cable, answer, default), the
 	// contour, the PM index, the modal exciters, strum.
+	// Each chord carries its own inversion: the answer chord its ANSWER inversion,
+	// everything else the slot's; a step adds its own; a re-strike repeats the
+	// inversion it was thrown with (`forcedInvert`).
 	void strikeSlot(int s, unsigned mask, bool accent, int stepShape, float velocity, float widthLock, bool restrike = false,
-	                int forcedShape = -1, int extraInvert = 0) {
+	                int forcedShape = -1, int forcedInvert = -99, int stepInvert = 0) {
 		SlotState& st = slot[s];
 		const SlotParams& sp = p.slot[s];
 		const int g = groupOf(s);
+		const bool usedAnswer = forcedShape < 0 && stepShape < 0 && !inShapeConnected[g] && sp.answerShape >= 0 &&
+		                        sp.answerRhythm >= 0 && sp.answerRhythm < 4 && ((mask >> sp.answerRhythm) & 1u);
 		int shape = forcedShape >= 0 ? forcedShape
 		            : stepShape >= 0 ? std::clamp(stepShape, 0, kShapes - 1)
 		                             : resolveShape(sp.shape, sp.answerShape, sp.answerRhythm, mask, inShapeConnected[g], inShape[g]);
-		st.answered = shape != sp.shape;
+		st.answered = usedAnswer;
 		const float width = widthLock >= 0.f ? std::clamp(widthLock, 0.f, 1.f) : sp.width;
-		const int inv = std::clamp(sp.invert + extraInvert, -7, 7);
+		const int inv = forcedInvert > -99 ? std::clamp(forcedInvert, -7, 7)
+		                                   : std::clamp((usedAnswer ? sp.answerInvert : sp.invert) + stepInvert, -7, 7);
 		const bool changed = shape != st.pShape || sp.lift != st.pLift || inv != st.pInvert || sp.transpose != st.pTranspose ||
 		                     width != st.pWidth || learnedGen[s] != st.learnedGen || capacityCopies[s] != st.pCopies;
 		if (changed) {
@@ -608,13 +615,14 @@ struct Instrument {
 	bool inShapeConnected[kGroups] = {false, false};
 	float inShape[kGroups] = {0.f, 0.f};
 
-	void scheduleRestrike(int s, int shape, float velocity, int gen, double delaySamples) {
+	void scheduleRestrike(int s, int shape, float velocity, int gen, double delaySamples, int invert = 0) {
 		if (nrq >= kRestrikes || gen > kMaxGenerations || velocity < 0.03f) return;
 		Restrike& r = rq[nrq++];
 		r.due = sampleN + int64_t(std::max(1.0, std::round(delaySamples)));
 		r.slot = s;
 		r.shape = shape;
 		r.gen = gen;
+		r.invert = invert;
 		r.velocity = velocity;
 	}
 
@@ -761,11 +769,13 @@ struct Instrument {
 				}
 				if (st.pShape < 0 || p.liveEdit) {
 					// Before the first strike, or Live edit: the panel's voicing now.
-					const int shape = st.answered && sp.answerShape >= 0 ? sp.answerShape : sp.shape;
-					if (shape != st.pShape || sp.lift != st.pLift || sp.invert != st.pInvert || sp.transpose != st.pTranspose ||
+					const bool ans = st.answered && sp.answerShape >= 0;
+					const int shape = ans ? sp.answerShape : sp.shape;
+					const int inv = ans ? sp.answerInvert : sp.invert;
+					if (shape != st.pShape || sp.lift != st.pLift || inv != st.pInvert || sp.transpose != st.pTranspose ||
 					    capacityCopies[s] != st.pCopies || sp.detuneCents != st.pDetune || sp.width != st.pWidthKnob ||
 					    sp.spread != st.pSpread || learnedGen[s] != st.learnedGen) {
-						plan(s, shape, sp.lift, sp.invert, sp.transpose);
+						plan(s, shape, sp.lift, inv, sp.transpose);
 						st.pWidthKnob = sp.width;
 					}
 				} else if (capacityCopies[s] != st.pCopies || sp.detuneCents != st.pDetune || sp.spread != st.pSpread ||
@@ -886,7 +896,7 @@ struct Instrument {
 			const LaneHit* h = laneIdx >= 0 ? &hit[laneIdx] : nullptr;
 			const LaneState& ls = lane[laneIdx >= 0 ? laneIdx : g];
 			const float widthLock = ls.hasLock(LockWidth) ? ls.lock(LockWidth, sp.width) : -1.f;
-			strikeSlot(s, mask, accentNow, h ? h->shape : -1, h ? h->velocity : 1.f, widthLock);
+			strikeSlot(s, mask, accentNow, h ? h->shape : -1, h ? h->velocity : 1.f, widthLock, false, -1, -99, h ? h->invert : 0);
 			if (sp.dest == Dest::Stab) {
 				stabStruck = true;
 				stabAccent = stabAccent || accentNow;
@@ -898,7 +908,7 @@ struct Instrument {
 					const bool sendIt = sendForce >= 0 ? sendForce == 1 : (holdSend || armed || autoSend);
 					if (sendIt) {
 						const double ds = delaySeconds(p.delaySync, p.delaySixteenths, lastQuarter, p.delayFreeMs) * fs;
-						scheduleRestrike(s, st.shapeNow, float(st.accent * p.feedback), 1, ds);
+						scheduleRestrike(s, st.shapeNow, float(st.accent * p.feedback), 1, ds, st.pInvert);
 					}
 				}
 			}
@@ -912,10 +922,10 @@ struct Instrument {
 			const Restrike r = rq[i];
 			rq[i] = rq[--nrq];
 			if (!running) continue;
-			strikeSlot(r.slot, 0u, false, -1, r.velocity / 0.8f, -1.f, true, r.shape, p.restrikeInvert ? r.gen : 0);
+			strikeSlot(r.slot, 0u, false, -1, r.velocity / 0.8f, -1.f, true, r.shape, r.invert + (p.restrikeInvert ? r.gen : 0));
 			++o.restrikes;
 			const double ds = delaySeconds(p.delaySync, p.delaySixteenths, lastQuarter, p.delayFreeMs) * fs;
-			scheduleRestrike(r.slot, r.shape, r.velocity * p.feedback, r.gen + 1, ds);
+			scheduleRestrike(r.slot, r.shape, r.velocity * p.feedback, r.gen + 1, ds, r.invert);
 		}
 		if (stabStruck) {
 			// Send eligibility is sampled at the onset: a held THROW, an armed

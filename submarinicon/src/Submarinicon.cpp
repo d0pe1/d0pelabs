@@ -215,7 +215,8 @@ struct Submarinicon : Module {
 			configSwitch(sp(P::FLD_STRIKE), 0.f, float(kStrikeSrcs - 1), d[sp(P::FLD_STRIKE)], n + " played by",
 			             {"Lane A", "Lane B", "R1", "R2", "R3", "R4", "Trigger", "Silent"});
 			configParam(sp(P::FLD_LIFT), 0.f, 3.f, d[sp(P::FLD_LIFT)], n + " lift")->snapEnabled = true;
-			configParam(sp(P::FLD_INVERT), -3.f, 3.f, d[sp(P::FLD_INVERT)], n + " inversion")->snapEnabled = true;
+			configParam(sp(P::FLD_INVERT), -3.f, 3.f, d[sp(P::FLD_INVERT)], n + " chord inversion")->snapEnabled = true;
+			configParam(P::answerInvertParam(s), -3.f, 3.f, d[P::answerInvertParam(s)], n + " answer chord inversion")->snapEnabled = true;
 			configSwitch(sp(P::FLD_COPIES), 0.f, 3.f, d[sp(P::FLD_COPIES)], n + " unison voices per note", {"1", "3", "5", "7"});
 			configParam(sp(P::FLD_DETUNE), 0.f, 50.f, d[sp(P::FLD_DETUNE)], n + " detune", " cents");
 			configParam(sp(P::FLD_WIDTH), 0.f, 1.f, d[sp(P::FLD_WIDTH)], n + " width", "%", 0.f, 100.f);
@@ -425,6 +426,7 @@ struct Submarinicon : Module {
 				json_object_set_new(o, "hits", json_integer(st.hits));
 				json_object_set_new(o, "glide", json_boolean(st.glide));
 				json_object_set_new(o, "shape", json_integer(st.shape));
+				json_object_set_new(o, "invert", json_integer(st.invert));
 				json_object_set_new(o, "velocity", json_real(st.velocity));
 				json_t* lk = json_array();
 				for (const Lock& k : st.locks) {
@@ -497,6 +499,7 @@ struct Submarinicon : Module {
 				if (json_t* x = json_object_get(o, "hits")) st.hits = std::clamp(int(json_integer_value(x)), 1, kMaxHits);
 				if (json_t* x = json_object_get(o, "glide")) st.glide = json_boolean_value(x);
 				if (json_t* x = json_object_get(o, "shape")) st.shape = std::clamp(int(json_integer_value(x)), -1, kShapes - 1);
+				if (json_t* x = json_object_get(o, "invert")) st.invert = std::clamp(int(json_integer_value(x)), -3, 3);
 				if (json_t* x = json_object_get(o, "velocity")) st.velocity = std::clamp(float(json_number_value(x)), 0.f, 1.f);
 				if (json_t* lk = json_object_get(o, "locks"))
 					for (int m = 0; m < kLocks && m < int(json_array_size(lk)); ++m) {
@@ -756,6 +759,7 @@ std::string stepFlags(const Step& st) {
 	if (st.tie) add("tie");
 	if (st.glide) add("gl");
 	if (st.shape >= 0) add("ch");
+	if (st.invert) add(string::f("inv%+d", st.invert));
 	if (st.velocity < 1.f) add(string::f("v%d", int(std::lround(st.velocity * 100.f))));
 	int locks = 0;
 	for (const Lock& l : st.locks) locks += l.type != LockNone;
@@ -803,6 +807,11 @@ struct StepKnob : RoundSmallBlackKnob {
 			for (int c = 0; c < kShapes; ++c)
 				sm->addChild(createCheckMenuItem(shapeName(c), "", [=]() { return m->steps[l][k].shape == c; },
 				                                 [=]() { editStep(m, l, k, [=](Step& s) { s.shape = c; }); }));
+		}));
+		menu->addChild(createSubmenuItem("Inversion on this step", st.invert ? string::f("%+d", st.invert) : "the chord's", [=](Menu* sm) {
+			for (int i = -3; i <= 3; ++i)
+				sm->addChild(createCheckMenuItem(i ? string::f("%+d", i) : "The chord's own", "", [=]() { return m->steps[l][k].invert == i; },
+				                                 [=]() { editStep(m, l, k, [=](Step& s) { s.invert = i; }); }));
 		}));
 		for (int n = 0; n < kLocks; ++n) {
 			const Lock lk = st.locks[n];
@@ -990,7 +999,7 @@ struct EditorDisplay : widget::Widget {
 enum EField {
 	E_ENGINE, E_DEST, E_STRIKE, E_DECAY, E_CHORD, E_ANSWER, E_ANSON, E_CHANGE, E_GLIDE, E_LIFT, E_INVERT, E_TRANSP,
 	E_VOICES, E_DETUNE, E_WIDTH, E_STRUM, E_STRUMDIR, E_TABLE, E_POSITION, E_SCAN, E_SPREAD, E_RATIO, E_INDEX,
-	E_IDXDEC, E_FEEDBACK, E_MATERIAL, E_STRIKEPT, E_DAMPING, E_LEARN, E_COUNT
+	E_IDXDEC, E_FEEDBACK, E_MATERIAL, E_STRIKEPT, E_DAMPING, E_LEARN, E_ANSINV, E_COUNT
 };
 enum EKind { K_TEXT, K_KNOB, K_TABLE, K_LEARN };
 struct EDef {
@@ -1000,10 +1009,11 @@ struct EDef {
 const EDef kEDefs[E_COUNT] = {
 	{"ENGINE", K_TEXT},   {"OUTPUT", K_TEXT},   {"PLAYED BY", K_TEXT}, {"DECAY", K_KNOB},  {"CHORD", K_TEXT},
 	{"ANSWER", K_TEXT},   {"ANSWER ON", K_TEXT}, {"CHANGE", K_TEXT},   {"GLIDE", K_KNOB},  {"LIFT", K_TEXT},
-	{"INVERT", K_TEXT},   {"TRANSPOSE", K_KNOB}, {"VOICES", K_TEXT},   {"DETUNE", K_KNOB}, {"WIDTH", K_KNOB},
+	{"CHORD INV", K_TEXT}, {"TRANSPOSE", K_KNOB}, {"VOICES", K_TEXT},   {"DETUNE", K_KNOB}, {"WIDTH", K_KNOB},
 	{"STRUM", K_KNOB},    {"STRUM DIR", K_TEXT}, {"TABLE", K_TABLE},   {"POSITION", K_KNOB}, {"SCAN", K_KNOB},
 	{"SPREAD", K_KNOB},   {"RATIO", K_KNOB},     {"INDEX", K_KNOB},    {"INDEX DEC", K_KNOB}, {"FEEDBACK", K_KNOB},
 	{"MATERIAL", K_KNOB}, {"STRIKE", K_KNOB},    {"DAMPING", K_KNOB},  {"LEARN", K_LEARN},
+	{"ANSWER INV", K_TEXT},
 };
 
 int fieldParam(int s, int f) {
@@ -1036,6 +1046,7 @@ int fieldParam(int s, int f) {
 		case E_STRIKEPT: return P::slot3Param(s, P::FLD3_STRIKE_POS);
 		case E_DAMPING: return P::slot3Param(s, P::FLD3_DAMPING);
 		case E_LEARN: return P::LEARN;
+		case E_ANSINV: return P::answerInvertParam(s);
 		default: return -1;
 	}
 }
@@ -1053,7 +1064,7 @@ std::string fieldText(Submarinicon* m, int s, int f) {
 		case E_ANSON: return string::f("R%d", v + 1);
 		case E_CHANGE: return v ? "LEAD" : "HIT";
 		case E_LIFT: return v ? string::f("+%d", v) : "0";
-		case E_INVERT: return v ? string::f("%+d", v) : "0";
+		case E_INVERT: case E_ANSINV: return v ? string::f("%+d", v) : "0";
 		case E_VOICES: return string::f("%d", 2 * std::clamp(v, 0, 3) + 1);
 		case E_STRUMDIR: return v == 0 ? "UP" : v == 1 ? "DOWN" : "OUT-IN";
 		default: return "";
@@ -1076,12 +1087,15 @@ void editorFields(Submarinicon* m, int s, std::vector<int>& out) {
 	const bool tone = eng != submarinicon::Engine::Divide && eng != submarinicon::Engine::External;
 	if (tone) {
 		out.push_back(E_CHORD);
+		out.push_back(E_INVERT);
 		out.push_back(E_ANSWER);
-		if (val(E_ANSWER) >= -0.5f) out.push_back(E_ANSON);
+		if (val(E_ANSWER) >= -0.5f) {
+			out.push_back(E_ANSON);
+			out.push_back(E_ANSINV);
+		}
 		out.push_back(E_CHANGE);
 		if (val(E_CHANGE) > 0.5f) out.push_back(E_GLIDE);
 		out.push_back(E_LIFT);
-		out.push_back(E_INVERT);
 		out.push_back(E_TRANSP);
 		out.push_back(E_VOICES);
 		if (val(E_VOICES) > 0.5f) {

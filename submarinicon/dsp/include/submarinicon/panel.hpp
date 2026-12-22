@@ -40,7 +40,9 @@ enum ParamId {
 	LEARN = SLOT2_BASE + kSlots * 4,
 	// PM and Modal parameters per slot (6 x SLOT3_FIELDS)
 	SLOT3_BASE,
-	NUM_PARAMS = SLOT3_BASE + kSlots * 7
+	// The answer chord's own inversion per slot
+	SLOT4_BASE = SLOT3_BASE + kSlots * 7,
+	NUM_PARAMS = SLOT4_BASE + kSlots
 };
 
 enum Slot3Field { FLD3_PM_RATIO = 0, FLD3_PM_INDEX, FLD3_PM_DECAY, FLD3_PM_FEEDBACK, FLD3_MATERIAL, FLD3_STRIKE_POS, FLD3_DAMPING, SLOT3_FIELDS };
@@ -51,6 +53,7 @@ static_assert(SLOT2_FIELDS == 4, "LEARN follows the second slot block");
 inline int slotParam(int slot, int field) { return SLOT_BASE + slot * SLOT_FIELDS + field; }
 inline int slot2Param(int slot, int field) { return SLOT2_BASE + slot * SLOT2_FIELDS + field; }
 inline int slot3Param(int slot, int field) { return SLOT3_BASE + slot * SLOT3_FIELDS + field; }
+inline int answerInvertParam(int slot) { return SLOT4_BASE + slot; }
 // Step i (0..15) of lane / group g.
 inline int stepParam(int g, int i) {
 	return i < 4 ? A_STEP1 + g * (B_FREQ - A_FREQ) + i : A_STEP5 + g * 12 + (i - 4);
@@ -114,6 +117,7 @@ inline void toParams(const float* v, Params& p) {
 		sp.modalMaterial = std::clamp(v[slot3Param(s, FLD3_MATERIAL)], 0.f, 1.f);
 		sp.modalStrike = std::clamp(v[slot3Param(s, FLD3_STRIKE_POS)], 0.f, 1.f);
 		sp.modalDamping = std::clamp(v[slot3Param(s, FLD3_DAMPING)], 0.f, 1.f);
+		sp.answerInvert = std::clamp(int(std::lround(v[answerInvertParam(s)])), -3, 3);
 	}
 	p.glideSeconds = std::clamp(v[GLIDE], 0.f, 2.f);
 	for (int j = 0; j < kRhythms; ++j) p.rhythm[j] = v[RATE1 + j];
@@ -202,6 +206,7 @@ inline void fromParams(const Params& p, float* v) {
 		v[slot3Param(s, FLD3_MATERIAL)] = sp.modalMaterial;
 		v[slot3Param(s, FLD3_STRIKE_POS)] = sp.modalStrike;
 		v[slot3Param(s, FLD3_DAMPING)] = sp.modalDamping;
+		v[answerInvertParam(s)] = float(sp.answerInvert);
 	}
 	for (int j = 0; j < kRhythms; ++j) v[RATE1 + j] = p.rhythm[j];
 	for (int l = 0; l < kLanes; ++l) {

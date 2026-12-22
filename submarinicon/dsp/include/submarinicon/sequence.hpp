@@ -43,10 +43,11 @@ struct Step {
 	int hits = 1;          // 1..4 inside the predicted step duration
 	bool glide = false;    // the parent glides into this step's pitch
 	int shape = -1;        // -1: no override; else the chord the lane's strikes play
+	int invert = 0;        // added to the chord's inversion on this step, -3..3
 	float velocity = 1.f;  // 0..1: strike level and filter gesture
 	Lock locks[kLocks];
 	bool isDefault() const {
-		if (!gate || prob != 1.f || tie || hits != 1 || glide || shape != -1 || velocity != 1.f) return false;
+		if (!gate || prob != 1.f || tie || hits != 1 || glide || shape != -1 || invert != 0 || velocity != 1.f) return false;
 		for (const Lock& l : locks)
 			if (l.type != LockNone) return false;
 		return true;
@@ -78,6 +79,7 @@ struct LaneHit {
 	bool tied = false;      // a tie: pitch moves, nothing re-attacks
 	bool glide = false;
 	int shape = -1;
+	int invert = 0;
 	float velocity = 1.f;
 	bool first = true;      // the step's first hit (ratchets follow)
 };
@@ -113,6 +115,7 @@ struct LaneState {
 		const bool pass = st.gate && u < double(std::clamp(st.prob, 0.f, 1.f));
 		h.glide = st.glide;
 		h.shape = st.shape;
+		h.invert = std::clamp(st.invert, -3, 3);
 		h.velocity = std::clamp(st.velocity, 0.f, 1.f);
 		if (!pass) {
 			lastSounded = false;

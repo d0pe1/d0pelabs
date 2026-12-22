@@ -206,6 +206,30 @@ static void testShapeVelocity() {
 	CHECK(ins->slot[4].shapeNow == Single && std::fabs(ins->slot[4].accent - 0.4) < 1e-6, "velocity 0.5: %g", ins->slot[4].accent);
 }
 
+// Each chord its own inversion: the main chord, the answer chord, a step's offset.
+static void testInversions() {
+	Params p = plain();
+	p.routes[1] = 2u | 4u;              // R2 (/1) and R3 (/5)
+	p.rhythm[2] = knobForDen(5);
+	p.slot[4].shape = Minor7;           // A C E G
+	p.slot[4].invert = 1;               // main chord: C E G A
+	p.slot[4].answerShape = Sus4;       // A D E
+	p.slot[4].answerRhythm = 2;
+	p.slot[4].answerInvert = -1;        // answer: E A D (top down)
+	p.stepData[1][1].invert = 1;        // step 2 lifts its chord one more inversion
+	auto ins = make(p);
+	run(*ins, 100);                     // tick 0: R3 fires -> the answer
+	const SlotState& st = ins->slot[4];
+	CHECK(st.shapeNow == Sus4 && std::fabs(st.toneSemi[0] - (-5.0)) < 1e-9 && std::fabs(st.toneSemi[2] - 5.0) < 1e-9,
+	      "answer inverted down: %g %g %g", st.toneSemi[0], st.toneSemi[1], st.toneSemi[2]);
+	run(*ins, 6000);                    // tick 1, step 2: main chord, invert 1 + 1
+	CHECK(st.shapeNow == Minor7 && std::fabs(st.toneSemi[0] - 7.0) < 1e-9 && std::fabs(st.toneSemi[3] - 15.0) < 1e-9,
+	      "main chord, step +1: %g .. %g", st.toneSemi[0], st.toneSemi[3]);
+	run(*ins, 6000);                    // tick 2, step 3: main chord, invert 1
+	CHECK(std::fabs(st.toneSemi[0] - 3.0) < 1e-9 && std::fabs(st.toneSemi[3] - 12.0) < 1e-9, "main chord: %g .. %g",
+	      st.toneSemi[0], st.toneSemi[3]);
+}
+
 // Sixteen steps and length.
 static void testSixteen() {
 	Params p = plain();
@@ -226,6 +250,7 @@ int main() {
 	testLocks();
 	testShapeVelocity();
 	testSixteen();
+	testInversions();
 	std::printf("test_sequence: %d/%d checks passed\n", checks - failures, checks);
 	return failures ? 1 : 0;
 }
