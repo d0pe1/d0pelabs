@@ -327,6 +327,8 @@ struct Racktravox : Module {
 		int cs = clearSlot.exchange(-1);
 		if (cs >= 0) inst.memory.clear(cs);
 		if (paramDiv.process()) readParams();
+		ip.memAddress = params[ADDR_PARAM].getValue();  // every sample: CAPTURE follows the knob at once
+		inst.setMemAddress(ip.memAddress);
 
 		InstrumentIn in;
 		auto v = [&](int id) { return inputs[id].getVoltage(); };
@@ -415,6 +417,10 @@ struct Racktravox : Module {
 	}
 
 	json_t* dataToJson() override {
+		// A patch loaded while the engine has not run a block yet (stopped audio device, saved right
+		// after opening) still holds its memory in the hand-off: save that, not the empty live state.
+		const bool pending = pendingLoad.load();
+		const Memory& memory = pending ? pendingMem : inst.memory;
 		json_t* root = json_object();
 		json_object_set_new(root, "version", json_integer(1));
 		json_object_set_new(root, "controlScale10", json_boolean(controlScale10));
@@ -423,18 +429,18 @@ struct Racktravox : Module {
 		json_object_set_new(root, "captureMask", mask);
 		json_t* mem = json_array();
 		for (int s = 0; s < kSlots; s++) {
-			if (!inst.memory.valid[s]) {
+			if (!memory.valid[s]) {
 				json_array_append_new(mem, json_null());
 				continue;
 			}
 			json_t* f = json_array();
-			for (int i = 0; i < kBands; i++) json_array_append_new(f, json_real(inst.memory.frame[s][i]));
+			for (int i = 0; i < kBands; i++) json_array_append_new(f, json_real(memory.frame[s][i]));
 			json_array_append_new(mem, f);
 		}
 		json_object_set_new(root, "memory", mem);
-		if (inst.analyzer.holding) {
+		if (pending ? pendingHold : inst.analyzer.holding) {
 			json_t* h = json_array();
-			for (int i = 0; i < kBands; i++) json_array_append_new(h, json_real(inst.analyzer.held(i)));
+			for (int i = 0; i < kBands; i++) json_array_append_new(h, json_real(pending ? pendingHeld[i] : inst.analyzer.held(i)));
 			json_object_set_new(root, "held", h);
 		}
 		return root;

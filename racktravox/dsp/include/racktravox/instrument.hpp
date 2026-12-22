@@ -113,6 +113,8 @@ public:
 		synth.setParams(p_.synth);
 	}
 	const InstrumentParams& params() const { return p_; }
+	// The slot knob, read every sample so a CAPTURE pressed with the knob lands in the slot shown.
+	void setMemAddress(float volts) { p_.memAddress = volts; }
 	// Ordinary load / sample-rate change: clears live state. Memory and routes are kept.
 	void reset() {
 		analyzer.reset();
