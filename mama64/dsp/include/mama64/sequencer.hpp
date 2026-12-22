@@ -36,6 +36,15 @@
 
 namespace mama64 {
 
+// A typed parameter lock (DESIGN.md §8.3): a stable target id and a value whose
+// meaning the target fixes (lanes.hpp). Target 0 = empty slot.
+struct Lock {
+	uint8_t target = 0;
+	float value = 0.f;
+	bool operator==(const Lock& o) const { return target == o.target && value == o.value; }
+};
+constexpr int kLocks = 8;
+
 // One resolved visit (what the lanes decided for this step).
 struct Step {
 	int note = 60;        // MIDI-style note, 60 = 0 V
@@ -46,6 +55,7 @@ struct Step {
 	bool glide = false;   // slide INTO this step (belongs to the destination)
 	int hits = 1;         // 1..8
 	float accent = 0.f;   // 0..1
+	std::array<Lock, kLocks> locks{};  // the COLOUR lane's locks for this visit
 };
 
 struct Source {
