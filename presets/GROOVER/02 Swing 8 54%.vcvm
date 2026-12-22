@@ -1,0 +1,19 @@
+{
+ "plugin": "d0pelabs",
+ "model": "GROOVER",
+ "data": {
+  "version": 1,
+  "groove": {
+   "name": "Swing 8 54%",
+   "source": "factory",
+   "grid": 1,
+   "loopStart": 0,
+   "loopEnd": 1,
+   "timing": 100,
+   "random": 0,
+   "velocity": 0,
+   "quantize": 0,
+   "notes": [[0, 127], [0.54000000000000004, 127]]
+  }
+ }
+}
