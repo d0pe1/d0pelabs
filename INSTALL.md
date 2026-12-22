@@ -57,7 +57,8 @@ FDAM, MINOTAUR and rackbridge used to be three plugins. They are now modules of 
 (the VCV Library lists one plugin per brand). Remove the old ones from `plugins-*`, or they
 show up twice in the module browser. A patch saved with them names the old plugin:
 `tools/migrate_patch.sh` writes a converted copy (it never changes the original). The
-rackbridge DAW plug-ins did not change; keep the ones you have.
+rackbridge DAW plug-ins work with these modules; since 2.1.1 they have their own window,
+so replace `rackbridge.vst3` with the one from the latest release.
 
 ## Stuck?
 

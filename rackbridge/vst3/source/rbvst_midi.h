@@ -35,6 +35,14 @@ public:
 	tresult PLUGIN_API getMidiControllerAssignment(int32 busIndex, int16 channel, CtrlNumber midiControllerNumber,
 	                                               ParamID& id) SMTG_OVERRIDE;
 
+	IPlugView* PLUGIN_API createView(FIDString name) SMTG_OVERRIDE {
+		return FIDStringsEqual(name, ViewType::kEditor)
+		           ? createEditor(this, "rackbridge MIDI",
+		                          "Sends the MIDI routed into this track to VCV Rack: one VOICE module per "
+		                          "channel (1-16). Nothing to set here.")
+		           : nullptr;
+	}
+
 	DEFINE_INTERFACES
 		DEF_INTERFACE(IMidiMapping)
 	END_DEFINE_INTERFACES(SingleComponentEffect)

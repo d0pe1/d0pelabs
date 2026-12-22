@@ -1,5 +1,10 @@
 # Changelog
 
+## d0pe.labs 2.1.1 (2026-12-22)
+
+- The patchbay jacks are centred on their panel areas (they sat up to 1.2 mm right), and
+  the last row clears the bottom edge of the panel.
+
 ## d0pe.labs 2.1.0 (2026-12-21)
 
 No sound changes: every patch and preset plays as before.

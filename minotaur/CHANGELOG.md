@@ -1,5 +1,10 @@
 # Changelog
 
+## d0pe.labs 2.1.1 (2026-12-22)
+
+- The 20 jack columns of the patchbay spread evenly under the sections above, and the
+  strip behind the outputs is centred on its jacks.
+
 ## d0pe.labs 2.1.0 (2026-12-21)
 
 No sound changes: every patch and preset plays as before (all eight presets and every

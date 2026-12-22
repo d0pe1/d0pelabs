@@ -7,6 +7,8 @@
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include "public.sdk/source/vst/vstparameters.h"
 
+#include "rbvst_editor.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -24,7 +26,7 @@ namespace rbvst {
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 
-#define RBVST_VERSION "0.1.0"
+#define RBVST_VERSION "2.1.1"
 
 constexpr int kNumBuses = 16;
 

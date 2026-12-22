@@ -3,6 +3,14 @@
 Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG.md`,
 `minotaur/CHANGELOG.md`, `rackbridge/CHANGELOG.md`.
 
+## 2.1.1 (2026-12-22)
+
+- rackbridge DAW plug-ins: each has its own window now (Receive, Send, I/O, MIDI). Hosts
+  that draw no generic view for VST3 plug-ins, such as FL Studio, showed nothing
+  ([#1](https://github.com/d0pe1/d0pelabs/issues/1)). Get it from the release; the Library
+  only carries the Rack plugin.
+- FDAM and MINOTAUR: the patchbay jacks are centred on their panel areas.
+
 ## 2.1.0 (2026-12-21)
 
 Sound modes become parameters: lockable per step, reachable by agents, and mappable or

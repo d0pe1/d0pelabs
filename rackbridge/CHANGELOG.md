@@ -1,5 +1,13 @@
 # Changelog
 
+## d0pe.labs 2.1.1 (2026-12-22)
+
+- **DAW plug-ins have a window.** Receive, Send, I/O and MIDI open a small editor: a
+  dropdown per setting, Margin as a slider, the read-only values updating live, a line of
+  help. Before, they relied on the host drawing a generic view, which FL Studio does not do
+  for VST3 ([#1](https://github.com/d0pe1/d0pelabs/issues/1)). Plain Win32, no new
+  dependencies; settings, state and sound are unchanged, and saved sets load as before.
+
 ## 2.0.0 (first release)
 
 Rack 2 plugins number their versions 2.x.y, so the first release is 2.0.0.

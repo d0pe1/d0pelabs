@@ -31,6 +31,13 @@ public:
 	uint32 PLUGIN_API getTailSamples() SMTG_OVERRIDE { return kInfiniteTail; }
 	tresult PLUGIN_API setState(IBStream* state) SMTG_OVERRIDE;
 	tresult PLUGIN_API getState(IBStream* state) SMTG_OVERRIDE;
+	IPlugView* PLUGIN_API createView(FIDString name) SMTG_OVERRIDE {
+		return FIDStringsEqual(name, ViewType::kEditor)
+		           ? createEditor(this, "rackbridge Send",
+		                          "Sends this track to VCV Rack's RECV module (put it last on the track). Thru "
+		                          "On keeps the track audible here too.")
+		           : nullptr;
+	}
 
 	static constexpr int32 kStateMagic = 0x53784252;  // "RBxS"
 

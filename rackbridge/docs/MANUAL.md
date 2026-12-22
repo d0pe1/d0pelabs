@@ -211,8 +211,16 @@ that it found a LINK.
 ## DAW plug-ins
 
 All of them report **zero latency** to the host on purpose, so adding or removing one
-never changes the DAW's delay compensation. Read-only values (latency, drift, status)
-show up as parameters in the host's generic plug-in view.
+never changes the DAW's delay compensation.
+
+Each plug-in has a small window (since 2.1.1; before, only hosts that draw their own
+generic view, such as Live, showed anything): a dropdown per setting, Margin as a
+slider, and the read-only values (latency, drift, status ...) updating live. The same
+values are also parameters, for automation and the host's own views.
+
+| Receive | Send | I/O | MIDI |
+| --- | --- | --- | --- |
+| ![Receive](img/editor-receive.png) | ![Send](img/editor-send.png) | ![I/O](img/editor-io.png) | ![MIDI](img/editor-midi.png) |
 
 ### rackbridge Receive (audio effect): Rack → DAW
 

@@ -9,7 +9,7 @@
 
 cmake_minimum_required(VERSION 3.25.0)
 
-# SDK options: no VSTGUI (generic host UI only), no SDK examples, and never a
+# SDK options: no VSTGUI (the editor is plain Win32, source/rbvst_editor.cpp), no SDK examples, and never a
 # symlink into C:\Program Files\Common Files\VST3.
 set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)
 set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -22,7 +22,7 @@ set(RB_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(vst3sdk_SOURCE_DIR "${RB_ROOT}/third_party/vst3sdk")
 
 project(rackbridge-vst3
-    VERSION 2.0.0
+    VERSION 2.1.1
     DESCRIPTION "rackbridge Send / Receive VST3 plug-ins"
 )
 
@@ -49,7 +49,10 @@ endif()
 smtg_add_vst3plugin(rackbridge
     ${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/vstsinglecomponenteffect.cpp
     ${vst3sdk_SOURCE_DIR}/public.sdk/source/vst/vstsinglecomponenteffect.h
+    ${vst3sdk_SOURCE_DIR}/public.sdk/source/common/pluginview.cpp
     source/rbvst_common.h
+    source/rbvst_editor.cpp
+    source/rbvst_editor.h
     source/rbvst_ids.h
     source/rbvst_io.cpp
     source/rbvst_io.h
@@ -66,7 +69,7 @@ target_include_directories(rackbridge PRIVATE ${RB_ROOT}/core/include)
 target_link_libraries(rackbridge PRIVATE sdk)
 if(MINGW)
     target_link_options(rackbridge PRIVATE ${RB_STATIC_LINK})
-    target_link_libraries(rackbridge PRIVATE advapi32)
+    target_link_libraries(rackbridge PRIVATE advapi32 comctl32 gdi32 user32)
 endif()
 
 # Measurement only (own bundle, never part of rackbridge.vst3): where does the host
