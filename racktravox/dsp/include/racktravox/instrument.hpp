@@ -130,6 +130,9 @@ public:
 		for (auto& d : delay_) d.reset();
 		clock.reset();
 		routes.prepare();
+		for (int i = 0; i < kBands; i++) { source[i] = routed[i] = timed[i] = gain[i] = stem[i] = released_[i] = 0.f; }
+		sum = 0.f;
+		lastCaptureSlot = -1;
 	}
 
 	// Restores a saved HOLD latch (call after reset, with HOLD still asserted on the first sample).
@@ -148,7 +151,7 @@ public:
 		if (resetIn_.process(in.reset, 0.1f, 1.f)) {
 			for (auto& d : delay_) d.reset();
 			synth.restartLfo();
-			clock.reset();
+			clock.rearm();
 		}
 		clock.process(clockIn_.process(in.clock, 0.1f, 1.f), p_.ppqn);
 		float prog = in.program / 5.f * std::pow(10.f, std::min(std::max(p_.gainDb, -24.f), 36.f) / 20.f);
