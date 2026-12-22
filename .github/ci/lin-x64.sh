@@ -2,7 +2,8 @@
 # CI: builds and tests the Linux plugin inside the build image, from the repository root.
 # .github/workflows/ci.yml holds the pins and runs it the same way as locally:
 #   docker run --rm -v "$PWD:$PWD" -w "$PWD" -e APT_SNAPSHOT -e RACK_SDK_URL -e RACK_SDK_SHA256 <image> bash .github/ci/lin-x64.sh
-# Leaves dist/d0pelabs-<version>-lin-x64.vcvplugin and dist/SHA256SUMS.
+# Leaves dist/d0pelabs-<version>-lin-x64.vcvplugin and dist/SHA256SUMS: the package's sha256 (new on every run, tar keeps
+# the checkout's times) and that of the plugin.so inside it (the same for the same commit and pins).
 set -euo pipefail
 : "${APT_SNAPSHOT:?}" "${RACK_SDK_URL:?}" "${RACK_SDK_SHA256:?}"
 
@@ -14,14 +15,13 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends g+
   libgl1 libx11-6 libasound2t64 libjack-jackd2-0 libpulse0 >/dev/null
 g++ --version | head -n 1
 
-# The Rack SDK, only at its pinned hash.
-sdk=$(mktemp -d)
-curl -fsSL -o "$sdk/sdk.zip" "$RACK_SDK_URL"
-echo "$RACK_SDK_SHA256  $sdk/sdk.zip" | sha256sum -c -
-unzip -q "$sdk/sdk.zip" -d "$sdk"
-export RACK_DIR="$sdk/Rack-SDK"
+# The Rack SDK, only at its pinned hash, at a fixed path: the asserts of its headers put that path into plugin.so.
+curl -fsSL -o /tmp/rack-sdk.zip "$RACK_SDK_URL"
+echo "$RACK_SDK_SHA256  /tmp/rack-sdk.zip" | sha256sum -c -
+unzip -q /tmp/rack-sdk.zip -d /opt
+export RACK_DIR=/opt/Rack-SDK
 
 make -j"$(nproc)" dist
 make test
 cd dist
-sha256sum -- *.vcvplugin | tee SHA256SUMS
+sha256sum -- *.vcvplugin */plugin.so | tee SHA256SUMS
