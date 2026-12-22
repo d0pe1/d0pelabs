@@ -66,9 +66,15 @@ struct Sequencer {
 		// The clock period, for spreading ratchets across a step.
 		if (sinceClock >= 0) sinceClock++;  // -1 until the first clock
 		bool fire = false;
-		if (clock && running) {
-			if (sinceClock > 0 && sinceClock < 20L * 192000L) period = sinceClock;
+		// Measure the period on every clock edge, even when stopped, so a
+		// resumed step spreads its ratchets at the clock's tempo; a gap over
+		// twice the last period is a pause, not a new period.
+		if (clock) {
+			if (sinceClock > 0 && sinceClock < 20L * 192000L && (period == 0 || sinceClock <= 2 * period))
+				period = sinceClock;
 			sinceClock = 0;
+		}
+		if (clock && running) {
 			step();
 			fire = true;
 		}
