@@ -79,6 +79,16 @@
       "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/submarinicon/README.md"
     },
     {
+      "slug": "GROOVER",
+      "name": "GROOVER",
+      "description": "Groove from a clock: turns a steady 1-96 PPQN clock and a reset into a grooved step trigger, gate and accent, shaped by an Ableton .agr groove you load (Timing, Random, Velocity amounts with CV) or by one of fourteen built-in swing grooves",
+      "tags": [
+        "Clock modulator",
+        "Random"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/groover/README.md"
+    },
+    {
       "slug": "Send",
       "name": "SEND",
       "description": "Sends up to 16 channels to a DAW on the same computer (rackbridge Receive plug-in) through shared memory",

@@ -49,6 +49,7 @@ void init(Plugin* p) {
 	p->addModel(modelRacktravox);
 	p->addModel(modelMama64);
 	p->addModel(modelSubmarinicon);
+	p->addModel(modelGroover);
 	p->addModel(modelSend);
 	p->addModel(modelRecv);
 	p->addModel(modelLink);

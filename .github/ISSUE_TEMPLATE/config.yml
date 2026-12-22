@@ -18,6 +18,9 @@ contact_links:
   - name: SUBMARINICON manual
     url: https://github.com/d0pe1/d0pelabs/blob/main/submarinicon/README.md
     about: Subharmonic dub chord instrument, slots, rhythms and the echo.
+  - name: GROOVER manual
+    url: https://github.com/d0pe1/d0pelabs/blob/main/groover/README.md
+    about: Clock in, grooved trigger, gate and accent out; .agr grooves and factory swing.
   - name: rackbridge manual (SEND, RECV, LINK, CLOCKS, VOICE)
     url: https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md
     about: Recipes, every module and DAW plug-in, troubleshooting.
