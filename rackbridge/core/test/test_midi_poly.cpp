@@ -1,0 +1,104 @@
+// rb::MidiPolyVoice: VOICE's polyphony (issue #2). Chords spread over voices, allocation modes,
+// same-note restart, stealing the oldest, sustain pedal, poly pressure, channel-wide bend/CC.
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Build: g++ -std=c++17 -O2 -Wall -Wextra -Icore/include core/test/test_midi_poly.cpp -o build/test_midi_poly
+#include <rb/midi.hpp>
+
+#include <cmath>
+#include <cstdio>
+
+static int failures = 0, checks = 0;
+static void expect(bool ok, const char* what) {
+	checks++;
+	if (!ok) failures++;
+	std::printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
+}
+static rb::MidiEvent ev(uint8_t s, int a, int b) { return rb::MidiEvent{0, 0, 0.0, s, uint8_t(a), uint8_t(b), 0, 0}; }
+static float v(int note) { return (note - 60) / 12.f; }
+
+int main() {
+	{
+		rb::MidiPolyVoice p;
+		p.voices = 4;
+		expect(p.apply(ev(0x90, 60, 100)) == 0 && p.apply(ev(0x90, 64, 90)) == 1 && p.apply(ev(0x90, 67, 80)) == 2,
+		       "a C major chord takes voices 1, 2, 3");
+		expect(p.gate(0) && p.gate(1) && p.gate(2) && !p.gate(3), "three gates high, the fourth low");
+		expect(std::fabs(p.voct(1) - v(64)) < 1e-6f && std::fabs(p.velocity(2) - 80 / 127.f * 10.f) < 1e-4f,
+		       "each voice keeps its own pitch and velocity");
+		expect(p.apply(ev(0x91, 72, 100)) == -1 && !p.gate(3), "other channels are ignored");
+		p.apply(ev(0x80, 64, 0));
+		expect(p.gate(0) && !p.gate(1) && p.gate(2), "releasing E closes only its voice");
+		expect(std::fabs(p.voct(1) - v(64)) < 1e-6f, "a released voice keeps its pitch for the release tail");
+		expect(p.apply(ev(0x90, 65, 100)) == 3, "ROTATE: the next note goes to the next free voice (4)");
+		expect(p.apply(ev(0x90, 69, 100)) == 1, "ROTATE wraps to the free voice 2");
+		expect(p.apply(ev(0x90, 71, 100)) == 0, "all four busy: the oldest note (C, voice 1) is stolen");
+		expect(p.apply(ev(0x90, 67, 50)) == 2, "the same note again restarts the voice that holds it");
+	}
+	{
+		rb::MidiPolyVoice p;
+		p.voices = 4;
+		p.mode = rb::MidiPolyVoice::RESET;
+		p.apply(ev(0x90, 60, 100));
+		p.apply(ev(0x90, 62, 100));
+		p.apply(ev(0x80, 60, 0));
+		expect(p.apply(ev(0x90, 64, 100)) == 0, "RESET: always the lowest free voice");
+	}
+	{
+		rb::MidiPolyVoice p;
+		p.voices = 4;
+		p.mode = rb::MidiPolyVoice::REUSE;
+		p.apply(ev(0x90, 60, 100));
+		p.apply(ev(0x90, 62, 100));
+		p.apply(ev(0x80, 62, 0));
+		p.apply(ev(0x80, 60, 0));
+		expect(p.apply(ev(0x90, 62, 100)) == 1, "REUSE: a note returns to the voice that last played it");
+	}
+	{
+		rb::MidiPolyVoice p;
+		p.voices = 3;
+		p.ccNum[0] = 74;
+		p.apply(ev(0x90, 60, 100));
+		p.apply(ev(0x90, 64, 100));
+		p.apply(ev(0xB0, 64, 127));  // sustain down
+		p.apply(ev(0x80, 60, 0));
+		expect(p.gate(0), "sustain pedal holds a released note");
+		p.apply(ev(0xB0, 64, 0));
+		expect(!p.gate(0) && p.gate(1), "pedal up releases it; the held note stays");
+		p.apply(ev(0xA0, 64, 100));
+		expect(std::fabs(p.aftertouch(1) - 100 / 127.f * 10.f) < 1e-4f && p.aftertouch(0) == 0.f,
+		       "poly pressure follows its note");
+		p.apply(ev(0xE0, 0, 127));
+		const float b = (16256 - 8192) / 8192.f * 2 / 12.f;
+		expect(std::fabs(p.voct(1) - (v(64) + b)) < 1e-5f, "pitch bend moves every voice");
+		p.apply(ev(0xB0, 74, 127));
+		expect(std::fabs(p.cc(0) - 10.f) < 1e-4f, "CC by number, channel-wide");
+		p.apply(ev(0xB0, 123, 0));
+		expect(!p.anyGate(), "all notes off");
+	}
+	{
+		rb::MidiPolyVoice p;
+		p.voices = 4;
+		p.mode = rb::MidiPolyVoice::MPE;
+		p.channel = 9;  // ignored in MPE
+		expect(p.apply(ev(0x91, 60, 100)) == 1 && p.apply(ev(0x93, 67, 100)) == 3, "MPE: channel 2 plays voice 2, channel 4 voice 4");
+		p.apply(ev(0xE1, 0, 127));  // bend on channel 2 only
+		expect(p.bend(1) > 0.9f && p.bend(3) == 0.f && std::fabs(p.voct(3) - v(67)) < 1e-6f, "MPE: pitch bend is per voice");
+		p.apply(ev(0xD3, 90, 0));
+		expect(std::fabs(p.aftertouch(3) - 90 / 127.f * 10.f) < 1e-4f && p.aftertouch(1) == 0.f, "MPE: pressure is per voice");
+		expect(p.apply(ev(0x95, 60, 100)) == -1, "MPE: channels beyond the voice count are ignored");
+		p.apply(ev(0x81, 60, 0));
+		expect(!p.gate(1) && p.gate(3), "MPE: a note-off closes only its channel's voice");
+	}
+	{
+		rb::MidiPolyVoice p;
+		p.voices = 16;
+		bool all = true;
+		for (int n = 0; n < 16; ++n) all &= p.apply(ev(0x90, 48 + n, 100)) == n;
+		expect(all && p.anyGate(), "sixteen notes, sixteen voices");
+		p.voices = 99;
+		expect(p.count() == 16, "voice count is clamped to 16");
+	}
+	std::printf("\n%d/%d checks passed\n", checks - failures, checks);
+	return failures ? 1 : 0;
+}

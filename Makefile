@@ -62,6 +62,7 @@ test:
 	cd minotaur && $(TEST_CXX) -Idsp/include -Isrc -I$(RACK_ABS)/dep/include tests/test_state.cpp -o build/test_state -L$(RACK_ABS) -lRack && LD_LIBRARY_PATH=$(RACK_ABS) ./build/test_state
 	cd minotaur && $(TEST_CXX) -Idsp/include -Isrc -Itools -I$(RACK_ABS)/dep/include tests/test_presets.cpp -o build/test_presets -L$(RACK_ABS) -lRack && LD_LIBRARY_PATH=$(RACK_ABS) ./build/test_presets ../presets/MINOTAUR
 	cd rackbridge && $(TEST_CXX) -Icore/include core/test/test_core.cpp -o build/test_core -lpthread -lrt && ./build/test_core
+	cd rackbridge && $(TEST_CXX) -Icore/include core/test/test_midi_poly.cpp -o build/test_midi_poly && ./build/test_midi_poly
 	mkdir -p racktravox/build
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_engine.cpp -o build/test_engine && ./build/test_engine
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_instrument.cpp -o build/test_instrument && ./build/test_instrument

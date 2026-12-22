@@ -155,6 +155,7 @@ one pair each; they stay sample-aligned with each other.
    the channel (1-rackbridge MIDI, 2-rackbridge MIDI ...).
 3. In Rack: add one **VOICE** per channel and set its **CHANNEL** knob (the display
    shows `CH 1`). Patch **V/OCT** into an oscillator and **GATE** into an envelope.
+   For chords, right-click VOICE → **Polyphony** and use poly-capable modules.
 
 In the picture VOICE plays a VCO through an envelope and a VCA, and SEND brings the
 sound back into the DAW (recipe 1), the usual round trip. Notes arrive on the exact
@@ -212,11 +213,27 @@ to Rack's log every 5 seconds.
 
 ### VOICE (MIDI → CV)
 
-One MIDI channel from rackbridge MIDI as CV. Mono, last-note priority, legato.
+One MIDI channel from rackbridge MIDI as CV. By default mono, last-note priority, legato.
+
+**Polyphony** (right-click): 1 (mono) to 16 voices. Above 1, **V/OCT, GATE, RETRIG, VEL**
+and **AT** become polyphonic cables, one channel per voice, so a chord on one MIDI channel
+plays a poly oscillator or envelope directly. The **Polyphony mode** picks how notes find a
+voice, as in VCV's MIDI-CV:
+
+| Mode | Which voice a new note takes |
+| --- | --- |
+| **Rotate** (default) | the next free voice after the last one used (round robin) |
+| **Reuse** | the voice that last played this note, if free; else as Rotate |
+| **Reset** | always the lowest free voice |
+| **MPE** | MIDI channel n plays voice n, with its own pitch bend (PB becomes poly too) and pressure; the CHANNEL knob is ignored |
+
+The same note played again restarts the voice that holds it; with every voice busy the
+oldest note is stolen; the sustain pedal (CC 64) holds released notes. The panel shows
+`CH 1 ×4` (or `MPE 4`). The setting is saved with the patch.
 
 | Control | What it does |
 | --- | --- |
-| **CHANNEL** 1-16 | The MIDI channel to play. Several VOICEs may share a channel. |
+| **CHANNEL** 1-16 | The MIDI channel to play (all voices). Several VOICEs may share a channel. |
 | **PB RANGE** 1-24 | Pitch-bend range in semitones. |
 | **CC A-D** 0-127 | Which controller each CC output follows (default CC 1-4). |
 | **V/OCT** | Pitch, C4 = 0 V, pitch bend included. |

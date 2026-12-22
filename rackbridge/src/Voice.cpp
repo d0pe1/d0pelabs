@@ -7,8 +7,10 @@
 // module plays the timeline through rb::Receiver (drift-compensated like RECV) and fires
 // each event of its channel when the frame it is playing reaches the event's frame:
 // within one sample of where an audio sample written at the same offset would arrive
-// (simulator: core/test/test_core.cpp, "midi events vs audio"). One module = one voice;
-// several modules may listen to the same channel.
+// (simulator: core/test/test_core.cpp, "midi events vs audio"). Polyphony 1 (default) is one
+// voice with legato; 2-16 spread a channel's notes over poly cables (V/OCT, GATE, RETRIG,
+// VEL, AT) with ROTATE / REUSE / RESET / MPE allocation, like VCV's MIDI-CV (issue #2).
+// Several modules may listen to the same channel.
 //
 // With Live's transport running, events also carry their song position. Live computes
 // ahead of what is heard by the set's overall delay compensation, so events arrive early
@@ -42,7 +44,9 @@ struct Voice : Module, Serviced {
 	bool cursorSet = false;
 	uint64_t token = 0;
 	rb::MidiVoice voice;
-	dsp::PulseGenerator retrig;
+	rb::MidiPolyVoice poly;
+	int polyphony = 1;  // 1: mono (legato); 2..16: poly cables. Right-click; saved with the patch.
+	dsp::PulseGenerator retrig, retrigs[rb::MidiPolyVoice::kMax];
 	int lightDiv = 0;
 	// Events waiting for LINK's beat line (in order; untimed ones queue behind timed ones).
 	static constexpr int kHeld = 512;
@@ -97,10 +101,37 @@ struct Voice : Module, Serviced {
 		opened.store(ok);
 	}
 
+	// Every event reaches both the mono voice and the poly allocator; the outputs show one.
+	void fire(const rb::MidiEvent& e) {
+		if (voice.apply(e)) retrig.trigger(1e-3f);
+		const int k = poly.apply(e);
+		if (k >= 0) retrigs[k].trigger(1e-3f);
+	}
+
+	json_t* dataToJson() override {
+		json_t* root = json_object();
+		json_object_set_new(root, "polyphony", json_integer(polyphony));
+		json_object_set_new(root, "polyMode", json_integer(int(poly.mode)));
+		return root;
+	}
+	void dataFromJson(json_t* root) override {
+		if (json_t* j = json_object_get(root, "polyphony")) polyphony = clamp(int(json_integer_value(j)), 1, 16);
+		if (json_t* j = json_object_get(root, "polyMode")) poly.mode = rb::MidiPolyVoice::Mode(clamp(int(json_integer_value(j)), 0, 3));
+	}
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
+		polyphony = 1;
+		poly.mode = rb::MidiPolyVoice::ROTATE;
+	}
+
 	void process(const ProcessArgs& args) override {
 		voice.channel = clamp(int(std::round(params[CHANNEL_PARAM].getValue())), 1, 16) - 1;
 		voice.bendRange = params[BEND_PARAM].getValue();
 		for (int i = 0; i < 4; ++i) voice.ccNum[i] = int(std::round(params[CC_PARAM + i].getValue()));
+		poly.channel = voice.channel;
+		poly.bendRange = voice.bendRange;
+		poly.voices = polyphony;
+		for (int i = 0; i < 4; ++i) poly.ccNum[i] = voice.ccNum[i];
 
 		bool linked = false;
 		if (opened.load(std::memory_order_acquire) && mtx.try_lock()) {
@@ -113,6 +144,7 @@ struct Voice : Module, Serviced {
 				cursorSet = true;
 				token = t;
 				voice.allOff();
+				poly.allOff();
 				heldCount = 0;
 			}
 			rb::BeatMap map;
@@ -136,36 +168,54 @@ struct Voice : Module, Serviced {
 						if (d > 0) target = nowBeat + d;
 					}
 					if (heldCount == 0 && target == -1e300) {
-						if (voice.apply(e)) retrig.trigger(1e-3f);
+						fire(e);
 					} else if (heldCount < kHeld) {
 						Held& h = held[(heldHead + heldCount++) % kHeld];
 						h.e = e;
 						h.target = target;
-					} else if (voice.apply(e)) {  // queue full: never drop an event
-						retrig.trigger(1e-3f);
+					} else {  // queue full: never drop an event
+						fire(e);
 					}
 				}
 			}
 			// Release what LINK's beat has reached (all of it if the beat line is gone).
 			while (heldCount > 0 && (!beatLine || held[heldHead].target <= nowBeat)) {
-				if (voice.apply(held[heldHead].e)) retrig.trigger(1e-3f);
+				fire(held[heldHead].e);
 				heldHead = (heldHead + 1) % kHeld;
 				--heldCount;
 			}
 			mtx.unlock();
 		}
 
-		outputs[VOCT_OUTPUT].setVoltage(voice.voct());
-		outputs[GATE_OUTPUT].setVoltage(voice.gate() ? 10.f : 0.f);
-		outputs[RETRIG_OUTPUT].setVoltage(retrig.process(args.sampleTime) ? 10.f : 0.f);
-		outputs[VEL_OUTPUT].setVoltage(voice.velocity());
-		outputs[AT_OUTPUT].setVoltage(voice.aftertouch());
-		outputs[PB_OUTPUT].setVoltage(voice.bend() * 5.f);
-		for (int i = 0; i < 4; ++i) outputs[CC_OUTPUT + i].setVoltage(voice.cc(i));
+		const bool isPoly = polyphony > 1;
+		const int n = isPoly ? poly.count() : 1;
+		for (int o : {VOCT_OUTPUT, GATE_OUTPUT, RETRIG_OUTPUT, VEL_OUTPUT, AT_OUTPUT}) outputs[o].setChannels(n);
+		const bool mpe = isPoly && poly.mode == rb::MidiPolyVoice::MPE;
+		outputs[PB_OUTPUT].setChannels(mpe ? n : 1);
+		if (isPoly) {
+			for (int c = 0; c < n; ++c) {
+				outputs[VOCT_OUTPUT].setVoltage(poly.voct(c), c);
+				outputs[GATE_OUTPUT].setVoltage(poly.gate(c) ? 10.f : 0.f, c);
+				outputs[RETRIG_OUTPUT].setVoltage(retrigs[c].process(args.sampleTime) ? 10.f : 0.f, c);
+				outputs[VEL_OUTPUT].setVoltage(poly.velocity(c), c);
+				outputs[AT_OUTPUT].setVoltage(poly.aftertouch(c), c);
+				if (mpe) outputs[PB_OUTPUT].setVoltage(poly.bend(c) * 5.f, c);
+			}
+			if (!mpe) outputs[PB_OUTPUT].setVoltage(poly.bend() * 5.f);
+			for (int i = 0; i < 4; ++i) outputs[CC_OUTPUT + i].setVoltage(poly.cc(i));
+		} else {
+			outputs[VOCT_OUTPUT].setVoltage(voice.voct());
+			outputs[GATE_OUTPUT].setVoltage(voice.gate() ? 10.f : 0.f);
+			outputs[RETRIG_OUTPUT].setVoltage(retrig.process(args.sampleTime) ? 10.f : 0.f);
+			outputs[VEL_OUTPUT].setVoltage(voice.velocity());
+			outputs[AT_OUTPUT].setVoltage(voice.aftertouch());
+			outputs[PB_OUTPUT].setVoltage(voice.bend() * 5.f);
+			for (int i = 0; i < 4; ++i) outputs[CC_OUTPUT + i].setVoltage(voice.cc(i));
+		}
 		if (++lightDiv >= 256) {
 			lightDiv = 0;
 			lights[LINKED_LIGHT].setBrightness(linked);
-			lights[GATE_LIGHT].setBrightness(voice.gate());
+			lights[GATE_LIGHT].setBrightness(polyphony > 1 ? poly.anyGate() : voice.gate());
 		}
 	}
 };
@@ -174,7 +224,12 @@ struct Voice : Module, Serviced {
 struct ChannelLabel : PanelLabel {
 	Module* module = nullptr;
 	void step() override {
-		if (module) text = string::f("CH %d", int(std::round(module->params[Voice::CHANNEL_PARAM].getValue())));
+		if (Voice* v = dynamic_cast<Voice*>(module)) {
+			const int ch = int(std::round(v->params[Voice::CHANNEL_PARAM].getValue()));
+			if (v->polyphony <= 1) text = string::f("CH %d", ch);
+			else if (v->poly.mode == rb::MidiPolyVoice::MPE) text = string::f("MPE %d", v->polyphony);
+			else text = string::f("CH %d ×%d", ch, v->polyphony);
+		}
 		PanelLabel::step();
 	}
 };
@@ -223,6 +278,17 @@ struct VoiceWidget : ModuleWidget {
 	void appendContextMenu(Menu* menu) override {
 		Voice* m = getModule<Voice>();
 		if (!m) return;
+		menu->addChild(new MenuSeparator);
+		std::vector<std::string> counts = {"1 (mono, legato)"};
+		for (int i = 2; i <= 16; ++i) counts.push_back(string::f("%d voices", i));
+		menu->addChild(createIndexSubmenuItem(
+		    "Polyphony", counts, [=]() { return size_t(m->polyphony - 1); }, [=](size_t i) { m->polyphony = int(i) + 1; }));
+		menu->addChild(createIndexSubmenuItem(
+		    "Polyphony mode",
+		    {"Rotate (round robin through the voices)", "Reuse (a note returns to its last voice)",
+		     "Reset (always the lowest free voice)", "MPE (MIDI channel n plays voice n; CHANNEL is ignored)"},
+		    [=]() { return size_t(m->poly.mode); }, [=](size_t i) { m->poly.mode = rb::MidiPolyVoice::Mode(i); }));
+		menu->addChild(createMenuLabel("Poly: V/OCT, GATE, RETRIG, VEL, AT carry one channel per voice; PB too in MPE"));
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuLabel("Timing against LINK's beat (transport running)"));
 		if (!m->uiLeadValid.load()) {

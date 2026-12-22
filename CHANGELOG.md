@@ -7,6 +7,8 @@ Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG
 
 - New module **RACKTRAVOX**: a ten-band vocoder and filter bank with SHIFT, ROUTE, TIME and
   MEMORY ([racktravox/README.md](racktravox/README.md)).
+- rackbridge VOICE: polyphony 1-16 with Rotate / Reuse / Reset / MPE modes
+  ([#2](https://github.com/d0pe1/d0pelabs/issues/2)).
 
 ## 2.1.1 (2026-12-22)
 

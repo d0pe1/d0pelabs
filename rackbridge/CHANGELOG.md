@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **VOICE is polyphonic** ([#2](https://github.com/d0pe1/d0pelabs/issues/2)): right-click
+  **Polyphony** 1-16 and **Polyphony mode** Rotate / Reuse / Reset / MPE, as in VCV's
+  MIDI-CV. Above 1 voice, V/OCT, GATE, RETRIG, VEL and AT are poly cables (PB too in MPE);
+  sustain pedal supported. Polyphony 1 is the mono legato voice as before, so existing
+  patches play unchanged.
+
 ## d0pe.labs 2.1.1 (2026-12-22)
 
 - **DAW plug-ins have a window.** Receive, Send, I/O and MIDI open a small editor: a

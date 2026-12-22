@@ -172,4 +172,126 @@ private:
 	int cc_[4] = {};
 };
 
+// Several voices on one MIDI channel (VOICE's polyphony setting, 2..16). Each note-on takes
+// a voice by the allocation mode; a note held again restarts the voice that holds it; when
+// every voice is busy the oldest note is stolen. Pitch bend, channel pressure and CC are
+// channel-wide; poly pressure follows its note. The sustain pedal (CC 64) holds releases.
+// MPE: MIDI channel n plays voice n, with its own pitch bend and pressure (the channel
+// setting is ignored); CC stays global.
+class MidiPolyVoice {
+public:
+	enum Mode { ROTATE, REUSE, RESET, MPE };  // saved by value: keep the order
+	static constexpr int kMax = 16;
+	int channel = 0;
+	int voices = 4;  // 1..16
+	Mode mode = ROTATE;
+	float bendRange = 2.f;
+	int ccNum[4] = {1, 2, 3, 4};
+
+	// Applies one event; returns the voice a note started on (retrigger), or -1.
+	int apply(const MidiEvent& e) {
+		const int type = e.status & 0xF0, ch = e.status & 0x0F;
+		const int n = count();
+		const bool mpe = mode == MPE;
+		if (mpe ? ch >= n : ch != channel) return -1;
+		switch (type) {
+			case 0x90:
+				if (e.d2 > 0) return mpe ? start(ch, e.d1, e.d2) : noteOn(e.d1, e.d2, n);
+				[[fallthrough]];
+			case 0x80:
+				for (int i = mpe ? ch : 0; i < (mpe ? ch + 1 : n); ++i)
+					if (v_[i].held && v_[i].note == e.d1) {
+						v_[i].held = false;
+						if (!sustain_) v_[i].gate = false;
+					}
+				return -1;
+			case 0xA0:
+				for (int i = 0; i < n; ++i)
+					if (v_[i].gate && v_[i].note == e.d1 && (!mpe || i == ch)) v_[i].polyAt = e.d2;
+				return -1;
+			case 0xD0:
+				if (mpe) v_[ch].chanAt = e.d1;
+				else chanAt_ = e.d1;
+				return -1;
+			case 0xE0:
+				if (mpe) v_[ch].bend = (int(e.d2) << 7 | e.d1) - 8192;
+				else bend_ = (int(e.d2) << 7 | e.d1) - 8192;
+				return -1;
+			case 0xB0:
+				for (int i = 0; i < 4; ++i)
+					if (ccNum[i] == e.d1) cc_[i] = e.d2;
+				if (e.d1 == 64) {
+					sustain_ = e.d2 >= 64;
+					if (!sustain_)
+						for (auto& v : v_) v.gate = v.held;
+				}
+				if (e.d1 == 123 || e.d1 == 120) allOff();
+				return -1;
+			default: return -1;
+		}
+	}
+	void allOff() {
+		for (auto& v : v_) v.gate = v.held = false;
+		sustain_ = false;
+	}
+	int count() const { return voices < 1 ? 1 : voices > kMax ? kMax : voices; }
+
+	bool gate(int i) const { return v_[i].gate; }
+	bool anyGate() const {
+		for (int i = 0; i < count(); ++i)
+			if (v_[i].gate) return true;
+		return false;
+	}
+	float voct(int i) const { return (v_[i].note - 60) / 12.f + bend(i) * bendRange / 12.f; }
+	float velocity(int i) const { return v_[i].vel / 127.f * 10.f; }
+	float aftertouch(int i) const { return std::max(mode == MPE ? v_[i].chanAt : chanAt_, v_[i].polyAt) / 127.f * 10.f; }
+	// -1..+1: the channel's bend, or in MPE the voice's own.
+	float bend(int i = 0) const { return (mode == MPE ? v_[i].bend : bend_) / 8192.f; }
+	float cc(int i) const { return cc_[i] / 127.f * 10.f; }
+
+private:
+	struct V {
+		int note = 60, vel = 0, polyAt = 0, chanAt = 0, bend = 0;  // chanAt, bend: MPE only
+		bool gate = false, held = false;
+		uint32_t age = 0;  // order the voice last started in
+	};
+	int noteOn(int note, int vel, int n) {
+		int pick = -1;
+		for (int i = 0; i < n && pick < 0; ++i)  // the same note again: restart its voice
+			if (v_[i].gate && v_[i].note == note) pick = i;
+		if (pick < 0 && mode == REUSE)
+			for (int i = 0; i < n && pick < 0; ++i)
+				if (!v_[i].gate && v_[i].note == note) pick = i;
+		if (pick < 0) {
+			const int start = mode == ROTATE ? (last_ + 1) % n : 0;
+			for (int k = 0; k < n && pick < 0; ++k) {
+				const int i = (start + k) % n;
+				if (!v_[i].gate) pick = i;
+			}
+		}
+		if (pick < 0) {  // all busy: steal the oldest
+			pick = 0;
+			for (int i = 1; i < n; ++i)
+				if (v_[i].age < v_[pick].age) pick = i;
+		}
+		return start(pick, note, vel);
+	}
+	int start(int pick, int note, int vel) {
+		V& v = v_[pick];
+		v.note = note;
+		v.vel = vel;
+		v.polyAt = 0;
+		v.gate = v.held = true;
+		v.age = ++clock_;
+		last_ = pick;
+		return pick;
+	}
+	V v_[kMax];
+	int last_ = -1;
+	uint32_t clock_ = 0;
+	bool sustain_ = false;
+	int chanAt_ = 0, bend_ = 0;
+	int cc_[4] = {};
+};
+
 }  // namespace rb
