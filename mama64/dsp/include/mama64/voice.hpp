@@ -106,7 +106,7 @@ struct Contour {
 struct VoiceParams {
 	// VCO
 	float tune = 0.f;          // octaves, -1..1
-	int wave = 0;              // 0 saw, 1 pulse
+	float wave = 0.f;          // 0 saw, 1 pulse; between: a blend (locks and the MAMA64 template)
 	float width = 0.5f;        // 0..1 -> duty 2..98 %
 	int vcoModSource = 0;      // 0 EG (or VCO MOD jack), 1 LFO
 	float vcoModAmount = 0.f;  // 0..1
@@ -247,7 +247,8 @@ struct Voice {
 		float noiseNow = 0.f;
 		for (int j = 0; j < kOs; j++) {
 			osc.process(inc, duty);
-			const float wave = p.wave ? osc.pulse : osc.saw;
+			const float wb = std::clamp(p.wave, 0.f, 1.f);
+			const float wave = osc.saw + wb * (osc.pulse - osc.saw);
 			const float nz = noise.next();
 			noiseNow = nz;
 			const float other = in.extConnected ? std::clamp(in.ext / 5.f, -3.f, 3.f) : nz;
