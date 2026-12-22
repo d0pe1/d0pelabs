@@ -288,6 +288,7 @@ private:
 	struct V {
 		int note = 60, vel = 0, polyAt = 0, chanAt = 0, bend = 0;  // chanAt, bend: MPE only
 		bool gate = false, held = false;
+		bool used = false;  // has ever started a note (default note 60 is not history)
 		uint32_t age = 0;  // order the voice last started in
 	};
 	int noteOn(int note, int vel, int n) {
@@ -297,9 +298,9 @@ private:
 			if (v_[i].gate && v_[i].note == note) pick = i;
 		if (pick < 0 && mode == REUSE)
 			for (int i = 0; i < n && pick < 0; ++i)
-				if (!v_[i].gate && v_[i].note == note) pick = i;
+				if (v_[i].used && !v_[i].gate && v_[i].note == note) pick = i;
 		if (pick < 0) {
-			const int start = mode == ROTATE ? (last_ + 1) % n : 0;
+			const int start = mode == ROTATE || mode == REUSE ? (last_ + 1) % n : 0;
 			for (int k = 0; k < n && pick < 0; ++k) {
 				const int i = (start + k) % n;
 				if (!v_[i].gate) pick = i;
@@ -318,6 +319,7 @@ private:
 		v.vel = vel;
 		v.polyAt = 0;
 		v.gate = v.held = true;
+		v.used = true;
 		v.age = ++clock_;
 		last_ = pick;
 		started_ |= 1u << pick;

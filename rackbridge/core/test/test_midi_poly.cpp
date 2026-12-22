@@ -53,6 +53,29 @@ int main() {
 		p.apply(ev(0x80, 62, 0));
 		p.apply(ev(0x80, 60, 0));
 		expect(p.apply(ev(0x90, 62, 100)) == 1, "REUSE: a note returns to the voice that last played it");
+		// Detached notes: each key is released before the next, so no gated restart can
+		// rescue the pick: the second note must round-robin, the first must come back via history.
+		rb::MidiPolyVoice p2;
+		p2.voices = 4;
+		p2.mode = rb::MidiPolyVoice::REUSE;
+		expect(p2.apply(ev(0x90, 61, 100)) == 0, "REUSE detached: first 61 takes voice 1");
+		p2.apply(ev(0x80, 61, 0));
+		expect(p2.apply(ev(0x90, 62, 100)) == 1, "REUSE detached: 62 round-robins to voice 2");
+		p2.apply(ev(0x80, 62, 0));
+		expect(p2.apply(ev(0x90, 61, 100)) == 0, "REUSE detached: 61 returns to voice 1 via history");
+		// First-time C4: never-used slots default to note 60 and must not count as history.
+		// The first 60 round-robins from the last voice (0) to voice 1; after a release,
+		// a replay returns there via real history.
+		rb::MidiPolyVoice p3;
+		p3.voices = 4;
+		p3.mode = rb::MidiPolyVoice::REUSE;
+		expect(p3.apply(ev(0x90, 61, 100)) == 0, "REUSE first-time 60: 61 takes voice 1");
+		expect(p3.apply(ev(0x90, 62, 100)) == 1, "REUSE first-time 60: 62 takes voice 2");
+		p3.apply(ev(0x80, 62, 0));
+		expect(p3.apply(ev(0x90, 61, 100)) == 0, "REUSE first-time 60: held 61 restarts voice 1");
+		expect(p3.apply(ev(0x90, 60, 100)) == 1, "REUSE first-time 60: unused slots are not history, round-robin to voice 2");
+		p3.apply(ev(0x80, 60, 0));
+		expect(p3.apply(ev(0x90, 60, 100)) == 1, "REUSE first-time 60: replay returns to voice 2 via real history");
 	}
 	{
 		rb::MidiPolyVoice p;
