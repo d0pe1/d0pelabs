@@ -99,9 +99,13 @@ Fundamental modules besides rackbridge's): open it with File → Open in Rack.
 
 ### Rack into the DAW
 
-| In Rack: [`1-rack-to-daw.vcv`](patches/1-rack-to-daw.vcv) | In the DAW: rackbridge Receive |
-| --- | --- |
-| ![A VCO through a VCF into SEND inputs 1 and 2](img/patch-1-rack-to-daw.png) | ![rackbridge Receive on bus 01, pair 1/2](img/editor-receive.png) |
+**In Rack** ([`1-rack-to-daw.vcv`](patches/1-rack-to-daw.vcv)):
+
+![A VCO through a VCF into SEND inputs 1 and 2](img/patch-1-rack-to-daw.png)
+
+**In the DAW**, rackbridge Receive:
+
+![rackbridge Receive on bus 01, pair 1/2](img/editor-receive.png)
 
 1. In Rack: patch your sound into **SEND**, inputs **1** and **2** (left and right).
    SEND starts on bus 1: its display says `tolive01`, and the green **OK** light means
@@ -117,9 +121,13 @@ pair, each on its own track, so you can process and record them separately.
 
 ### The DAW into Rack
 
-| In Rack: [`2-daw-to-rack.vcv`](patches/2-daw-to-rack.vcv) | In the DAW: rackbridge Send |
-| --- | --- |
-| ![RECV outputs 1 and 2 into a VCF and a scope](img/patch-2-daw-to-rack.png) | ![rackbridge Send on bus 01, pair 1/2](img/editor-send.png) |
+**In Rack** ([`2-daw-to-rack.vcv`](patches/2-daw-to-rack.vcv)):
+
+![RECV outputs 1 and 2 into a VCF and a scope](img/patch-2-daw-to-rack.png)
+
+**In the DAW**, rackbridge Send:
+
+![rackbridge Send on bus 01, pair 1/2](img/editor-send.png)
 
 1. In the DAW: put **rackbridge Send** last on the track you want in Rack: **Bus**
    01, **Pair** 1/2. **Thru** On keeps the track audible in the DAW too.
@@ -133,9 +141,13 @@ one pair each; they stay sample-aligned with each other.
 
 ### MIDI from the DAW into Rack
 
-| In Rack: [`3-midi-to-rack.vcv`](patches/3-midi-to-rack.vcv) | In the DAW: rackbridge MIDI |
-| --- | --- |
-| ![VOICE on channel 1 playing a VCO, ADSR and VCA, back out through SEND](img/patch-3-midi-to-rack.png) | ![rackbridge MIDI](img/editor-midi.png) |
+**In Rack** ([`3-midi-to-rack.vcv`](patches/3-midi-to-rack.vcv)):
+
+![VOICE on channel 1 playing a VCO, ADSR and VCA, back out through SEND](img/patch-3-midi-to-rack.png)
+
+**In the DAW**, rackbridge MIDI:
+
+![rackbridge MIDI](img/editor-midi.png)
 
 1. In the DAW: put **rackbridge MIDI** (an instrument) on a MIDI track of its own.
 2. Route your MIDI tracks into it, each on its own channel. In Live: on the track
