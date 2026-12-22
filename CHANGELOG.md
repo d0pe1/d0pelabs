@@ -3,7 +3,7 @@
 Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG.md`,
 `minotaur/CHANGELOG.md`, `racktravox/CHANGELOG.md`, `mama64/CHANGELOG.md`, `rackbridge/CHANGELOG.md`.
 
-## Unreleased
+## 2.3.0 (2026-12-22)
 
 - New module **MAMA64**: a bass synth and 64-step sequencer with four read positions, locks and
   PRINT 64 ([mama64/README.md](mama64/README.md)).

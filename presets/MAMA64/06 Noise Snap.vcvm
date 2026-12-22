@@ -1,7 +1,7 @@
 {
  "plugin": "d0pelabs",
  "model": "MAMA64",
- "version": "2.2.0",
+ "version": "2.3.0",
  "params": [
   {
    "value": 0.0,

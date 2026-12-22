@@ -1,6 +1,10 @@
 # MAMA64 changelog
 
-## Unreleased (2026-12-22)
+## 2.3.0 (2026-12-22)
+
+First release, in d0pe.labs 2.3.0.
+
+### Built in stages
 
 - **Stages 0-2**: the design brief and study (the study's WAV reproduces bit for bit); the
   transport (internal, PPQN, single advance, address; RUN, RESET, HOLD; swing; ties, glides,

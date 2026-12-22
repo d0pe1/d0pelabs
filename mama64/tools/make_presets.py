@@ -12,7 +12,7 @@ bank in the module stays as it is. Parameter IDs mirror mama64/src/Mama64.cpp
 import json
 import os
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 (TUNE, WAVE, PW, VCOMOD_SRC, VCOMOD_AMT, VCOMOD_DEST, LFO_RATE, LFO_WAVE, MIX, CUTOFF, RES, VCF_MODE,
  VCFMOD_SRC, VCFMOD_AMT, VCFMOD_POL, ATTACK, DECAY, SUSTAIN, VCA_MODE, VOLUME, GLIDE, VCMIX, ACC_VCF,
