@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <vector>
 
+#include <fdam/wavetable.hpp>
+
 namespace submarinicon {
 
 // 2-sample polyBLEP for a downward jump of 2 at phase 0 (t: phase, dt: |inc|).
@@ -170,11 +172,113 @@ inline const WaveBank& studyBank() {
 	return b;
 }
 
-enum class Engine : int { Divide = 0, Sine, Triangle, SawVa, PulseVa, Table, External, Off };
-constexpr int kEngines = 8;
+// Append-only: these values are in saved patches.
+enum class Engine : int { Divide = 0, Sine, Triangle, SawVa, PulseVa, Table, External, Off, Pm, Modal };
+constexpr int kEngines = 10;
 inline const char* engineName(int e) {
-	static const char* n[kEngines] = {"Divide", "Sine", "Triangle", "Saw", "Pulse", "Wavetable", "External", "Off"};
+	static const char* n[kEngines] = {"Divide", "Sine", "Triangle", "Saw", "Pulse", "Wavetable", "External", "Off", "PM", "Modal"};
 	return n[std::clamp(e, 0, kEngines - 1)];
+}
+// Oscillator equivalents per rendered copy for the capacity budget (§11.2).
+inline int engineWeight(Engine e) {
+	switch (e) {
+		case Engine::Pm: return 2;
+		case Engine::Modal: return 4;
+		case Engine::External: case Engine::Off: case Engine::Divide: return 0;
+		default: return 1;
+	}
+}
+
+// A 4096-point sine with linear interpolation (PM runs two per copy).
+inline double fastSin(double phase) {
+	static const std::vector<float> t = [] {
+		std::vector<float> v(4097);
+		for (int i = 0; i <= 4096; ++i) v[size_t(i)] = float(std::sin(6.283185307179586 * i / 4096.0));
+		return v;
+	}();
+	phase -= std::floor(phase);
+	const double x = phase * 4096.0;
+	const int i = int(x);
+	const double f = x - i;
+	return double(t[size_t(i)]) + (double(t[size_t(i) + 1]) - double(t[size_t(i)])) * f;
+}
+
+// PM (§7.4): ratio 1/8..16 from a 0..1 knob, index 0..8 radians.
+inline double pmRatio(float knob) { return 0.125 * std::pow(128.0, double(std::clamp(knob, 0.f, 1.f))); }
+
+// One modal tone: eight two-pole resonators struck by a short noise burst
+// (§7.4). `material` 0 (string: harmonic) .. 1 (bar: inharmonic), `strike`
+// 0..1 the striking position, `damping` 0..1 how much faster the upper modes
+// die. Partials at or above 0.42 of the rate are left out.
+struct ModalTone {
+	static constexpr int kModes = 8;
+	float a1[kModes] = {}, a2[kModes] = {}, g[kModes] = {};
+	float y1[kModes] = {}, y2[kModes] = {};
+	int modes = 0;
+	int burst = 0;
+	uint32_t rng = 0x1234567u;
+	void setup(double f0, double rate, double t60, float material, float strike, float damping) {
+		static const double bar[kModes] = {1.0, 2.756, 5.404, 8.933, 13.34, 18.64, 24.81, 31.87};
+		const double m = std::clamp(double(material), 0.0, 1.0);
+		const double x = 0.05 + 0.45 * std::clamp(double(strike), 0.0, 1.0);
+		const double dmp = std::clamp(double(damping), 0.0, 1.0);
+		modes = 0;
+		for (int k = 0; k < kModes; ++k) {
+			const double ratio = (1.0 - m) * (k + 1) + m * bar[k];
+			const double f = f0 * ratio;
+			if (!(f > 0.0) || f >= 0.42 * rate) break;
+			const double T = std::max(0.005, t60 * std::pow(double(k + 1), -1.5 * dmp));
+			const double r = std::exp(-6.907755278982137 / (rate * T));
+			const double w = 6.283185307179586 * f / rate;
+			a1[k] = float(2.0 * r * std::cos(w));
+			a2[k] = float(-r * r);
+			g[k] = float((1.0 - r) * std::fabs(std::sin(3.141592653589793 * (k + 1) * x)) / std::sqrt(double(k + 1)));
+			modes = k + 1;
+		}
+	}
+	void strike(double rate) { burst = std::max(1, int(0.002 * rate)); }
+	double next() {
+		double x = 0.0;
+		if (burst > 0) {
+			--burst;
+			rng = rng * 1664525u + 1013904223u;
+			x = double(rng >> 8) / 8388608.0 - 1.0;
+		}
+		double y = 0.0;
+		for (int k = 0; k < modes; ++k) {
+			const float v = a1[k] * y1[k] + a2[k] * y2[k] + g[k] * float(x) * 8.f;
+			y2[k] = y1[k];
+			y1[k] = v;
+			y += v;
+		}
+		if (!std::isfinite(y)) {
+			for (int k = 0; k < kModes; ++k) y1[k] = y2[k] = 0.f;
+			return 0.0;
+		}
+		return y;
+	}
+	void clear() {
+		for (int k = 0; k < kModes; ++k) y1[k] = y2[k] = 0.f;
+		burst = 0;
+	}
+};
+
+// A user wavetable (FDAM's bank: 2048 samples, up to 64 frames, 10 mip
+// levels with harmonics up to 512 >> L).
+inline float userTableSample(const fdam::WavetableBank& b, double phase, double dHost, double frame01) {
+	double lvl = std::log2(512.0 * std::max(dHost, 1e-9) / 0.44);
+	lvl = std::clamp(lvl, 0.0, double(fdam::WavetableBank::kLevels) - 1.0001);
+	const int L = int(lvl);
+	const float lw = float(lvl - L);
+	const int nf = std::max(1, b.frames());
+	const double z = std::clamp(frame01, 0.0, 1.0) * (nf - 1);
+	const int F = std::min(int(z), nf - 1);
+	const int F2 = std::min(F + 1, nf - 1);
+	const float m = float(z - F);
+	const float ph = float(phase);
+	const float u = b.sample(F, L, ph), v = b.sample(F2, L, ph);
+	const float r = b.sample(F, L + 1, ph), w = b.sample(F2, L + 1, ph);
+	return (1.f - lw) * (u + (v - u) * m) + lw * (r + (w - r) * m);
 }
 
 // One rendered tone copy: a free phase; the table's mip level is refreshed
@@ -183,7 +287,12 @@ struct ToneOsc {
 	double phase = 0.0;
 	int L = 0;
 	float lw = 0.f;
-	void setLevel(double dHost) { WaveBank::level(dHost, L, lw); }
+	double dHost = 0.0;
+	double mphase = 0.0, prevMod = 0.0;  // PM modulator
+	void setLevel(double d) {
+		dHost = d;
+		WaveBank::level(d, L, lw);
+	}
 	double next(Engine e, double inc, double frame01, const WaveBank* bank) {
 		const double p = phase;
 		double y = 0.0;

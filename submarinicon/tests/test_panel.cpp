@@ -31,7 +31,13 @@ static void testIds() {
 	CHECK(P::TEMPO == 140, "TEMPO %d", int(P::TEMPO));
 	CHECK(P::CUTOFF == 148, "CUTOFF %d", int(P::CUTOFF));
 	CHECK(P::TIME == 161, "TIME %d", int(P::TIME));
-	CHECK(P::NUM_PARAMS == 173, "NUM_PARAMS %d", int(P::NUM_PARAMS));
+	CHECK(P::CLEAR == 172, "CLEAR %d", int(P::CLEAR));
+	// 2.4 additions, after everything 2.3-era patches hold.
+	CHECK(P::A_STEP5 == 173 && P::B_STEP5 == 185 && P::PAGE_A == 197 && P::PAGE_B == 198 && P::GLIDE == 199, "2.4 steps");
+	CHECK(P::SLOT2_BASE == 200 && P::LEARN == 224 && P::NUM_PARAMS == 225, "NUM_PARAMS %d", int(P::NUM_PARAMS));
+	CHECK(P::stepParam(0, 3) == P::A_STEP4 && P::stepParam(1, 0) == P::B_STEP1 && P::stepParam(1, 4) == 185 &&
+	          P::stepParam(1, 15) == 196,
+	      "step map");
 	CHECK(P::slotParam(4, P::FLD_DECAY) == 28 + 4 * 16 + 15, "slot field");
 }
 
@@ -55,6 +61,8 @@ static void roundTrip(const Params& s, const char* name) {
 		          a.answerRhythm == b.answerRhythm && a.strike == b.strike && a.lift == b.lift && a.invert == b.invert &&
 		          a.copies == b.copies,
 		      "%s slot %d discrete", name, s2);
+		CHECK(a.change == b.change && a.leadGlide == b.leadGlide && a.strumMs == b.strumMs && a.strumDir == b.strumDir,
+		      "%s slot %d second block", name, s2);
 		CHECK(a.detuneCents == b.detuneCents && a.width == b.width && a.spread == b.spread && a.position == b.position &&
 		          a.scan == b.scan && a.transpose == b.transpose && near(a.decay, b.decay, 1e-4),
 		      "%s slot %d continuous (decay %g %g)", name, s2, a.decay, b.decay);
@@ -62,7 +70,7 @@ static void roundTrip(const Params& s, const char* name) {
 	for (int j = 0; j < kRhythms; ++j) CHECK(s.rhythm[j] == q.rhythm[j], "%s rate %d", name, j);
 	for (int l = 0; l < kLanes; ++l)
 		CHECK(s.routes[l] == q.routes[l] && s.logic[l] == q.logic[l] && s.length[l] == q.length[l], "%s lane %d", name, l);
-	CHECK(s.bpm == q.bpm && s.range == q.range && s.grid == q.grid && s.fineCents == q.fineCents, "%s time", name);
+	CHECK(s.bpm == q.bpm && s.range == q.range && s.grid == q.grid && s.fineCents == q.fineCents && s.glideSeconds == q.glideSeconds, "%s time", name);
 	CHECK(s.cutoff == q.cutoff && s.resonance == q.resonance && s.drive == q.drive && s.volume == q.volume && s.vcfDepth == q.vcfDepth &&
 	          s.egMode == q.egMode,
 	      "%s classic", name);
@@ -86,6 +94,16 @@ int main() {
 	roundTrip(dubScene(5), "dub");
 	roundTrip(dubScene(2), "minor 9");
 	roundTrip(divideScene(), "divide");
+	{
+		Params x = dubScene(5);
+		for (int i = 0; i < kMaxSteps; ++i) x.group[1].steps[i] = 0.05f * float(i) - 0.4f;
+		x.slot[4].change = Change::Lead;
+		x.slot[4].leadGlide = 0.12f;
+		x.slot[4].strumMs = 14.f;
+		x.slot[4].strumDir = StrumDir::OutsideIn;
+		x.glideSeconds = 0.3f;
+		roundTrip(x, "16 steps");
+	}
 	std::printf("test_panel: %d/%d checks passed\n", checks - failures, checks);
 	return failures ? 1 : 0;
 }

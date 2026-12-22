@@ -82,5 +82,7 @@ test:
 	cd submarinicon && $(TEST_CXX) -Idsp/include tests/test_pitch.cpp -o build/test_pitch && ./build/test_pitch
 	cd submarinicon && $(TEST_CXX) -Idsp/include -I../fdam/dsp/include tests/test_instrument.cpp -o build/test_instrument && ./build/test_instrument
 	cd submarinicon && $(TEST_CXX) -Idsp/include -I../fdam/dsp/include tests/test_panel.cpp -o build/test_panel && ./build/test_panel
+	cd submarinicon && $(TEST_CXX) -Idsp/include -I../fdam/dsp/include tests/test_sequence.cpp -o build/test_sequence && ./build/test_sequence
+	cd submarinicon && $(TEST_CXX) -Idsp/include -I../fdam/dsp/include tests/test_voices.cpp -o build/test_voices && ./build/test_voices
 
 .PHONY: test

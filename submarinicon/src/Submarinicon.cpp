@@ -11,6 +11,8 @@
 #include <submarinicon/panel.hpp>
 #include <submarinicon/scenes.hpp>
 
+#include <osdialog.h>
+
 #include <atomic>
 #include <memory>
 
@@ -87,6 +89,7 @@ struct Submarinicon : Module {
 		CLOCK_INPUT,
 		EXT_A_INPUT, EXT_B_INPUT, SHAPE_A_INPUT, SHAPE_B_INPUT, STRIKE_A_INPUT, STRIKE_B_INPUT,
 		THROW_INPUT, CUT_INPUT, RETURN_L_INPUT, RETURN_R_INPUT,
+		LEARN_PITCH_INPUT, LEARN_TRIG_INPUT,
 		NUM_INPUTS
 	};
 	enum OutputId {
@@ -126,6 +129,23 @@ struct Submarinicon : Module {
 	bool seqForce5 = false, seqQuantize = false;
 	int phase[kRhythms] = {2, 0, 0, 0};
 	int polySlot[kGroups] = {1, 4};
+	bool learnLowest = false;
+	int echoMode = 0;
+	bool restrikeInvert = false;
+	int editorPage = 0;  // UI: 0 the sixteen fields, 1 CHANGE / STRUM / LEARN
+
+	// Step memory (UI thread edits it with undo; copied to the instrument at the control rate).
+	Step steps[kLanes][kMaxSteps];
+
+	// MIDI in.
+	midi::InputQueue midiIn;
+	int midiClockAge = 1 << 30;  // samples since the last timing clock
+
+	// User wavetables per slot. The audio thread reads tablePtr; the UI thread
+	// keeps the bank it replaced until the next swap (the instrument crossfades).
+	std::shared_ptr<const fdam::WavetableBank> table[kSlots], retired[kSlots];
+	std::atomic<const fdam::WavetableBank*> tablePtr[kSlots];
+	std::string tablePath[kSlots], tableError[kSlots];
 
 	// Display snapshot, written at the control rate by the audio thread.
 	struct Snap {
@@ -160,7 +180,8 @@ struct Submarinicon : Module {
 			configSwitch(P::A_ASSIGN_S1 + o, 0.f, 1.f, d[P::A_ASSIGN_S1 + o], string::f("SEQ %s to %s1 divisor", gname[g], gname[g]), {"Off", "On"});
 			configSwitch(P::A_ASSIGN_S2 + o, 0.f, 1.f, d[P::A_ASSIGN_S2 + o], string::f("SEQ %s to %s2 divisor", gname[g], gname[g]), {"Off", "On"});
 			for (int i = 0; i < kMaxSteps; ++i)
-				configParam(P::A_STEP1 + o + i, -1.f, 1.f, d[P::A_STEP1 + o + i], string::f("SEQ %s step %d", gname[g], i + 1), " x range");
+				configParam(P::stepParam(g, i), -1.f, 1.f, d[P::stepParam(g, i)], string::f("SEQ %s step %d", gname[g], i + 1), " x range");
+			configSwitch(P::PAGE_A + g, 0.f, 3.f, 0.f, string::f("SEQ %s page", gname[g]), {"1-4", "5-8", "9-12", "13-16"});
 		}
 		std::vector<std::string> engines, chords, answers;
 		for (int e = 0; e < kEngines; ++e) engines.push_back(engineName(e));
@@ -188,7 +209,15 @@ struct Submarinicon : Module {
 			configParam(sp(P::FLD_SCAN), -1.f, 1.f, d[sp(P::FLD_SCAN)], n + " envelope scan");
 			configParam(sp(P::FLD_TRANSPOSE), -36.f, 36.f, d[sp(P::FLD_TRANSPOSE)], n + " transpose", " st")->snapEnabled = true;
 			configParam(sp(P::FLD_DECAY), 0.f, 1.f, d[sp(P::FLD_DECAY)], n + " strike decay", " s", 200.f, 0.02f);
+			auto sp2 = [&](int f) { return P::slot2Param(s, f); };
+			configSwitch(sp2(P::FLD2_CHANGE), 0.f, 1.f, d[sp2(P::FLD2_CHANGE)], n + " chord change",
+			             {"HIT", "LEAD"});
+			configParam(sp2(P::FLD2_LEAD_GLIDE), 0.f, 0.25f, d[sp2(P::FLD2_LEAD_GLIDE)], n + " lead glide", " ms", 0.f, 1000.f);
+			configParam(sp2(P::FLD2_STRUM), 0.f, 32.f, d[sp2(P::FLD2_STRUM)], n + " strum", " ms");
+			configSwitch(sp2(P::FLD2_STRUM_DIR), 0.f, 2.f, d[sp2(P::FLD2_STRUM_DIR)], n + " strum direction", {"UP", "DOWN", "OUT-IN"});
 		}
+		configParam(P::GLIDE, 0.f, 2.f, d[P::GLIDE], "Step glide time", " ms", 0.f, 1000.f);
+		configButton(P::LEARN, "Learn the LEARN cable's chord into the selected slot");
 		for (int j = 0; j < kRhythms; ++j) {
 			configParam<DenQuantity>(P::RATE1 + j, 0.f, 1.f, d[P::RATE1 + j], string::f("Rhythm %d divisor", j + 1));
 			configSwitch(P::ROUTE_A1 + j, 0.f, 1.f, d[P::ROUTE_A1 + j], string::f("Rhythm %d to lane A", j + 1), {"Off", "On"});
@@ -196,7 +225,7 @@ struct Submarinicon : Module {
 		}
 		for (int l = 0; l < kLanes; ++l) {
 			configSwitch(P::LOGIC_A + l, 0.f, 3.f, d[P::LOGIC_A + l], string::f("Lane %c logic", 'A' + l), {"ANY", "ONE", "ALL", "PARITY"});
-			configParam(P::LENGTH_A + l, 1.f, 4.f, d[P::LENGTH_A + l], string::f("Lane %c length", 'A' + l), " steps")->snapEnabled = true;
+			configParam(P::LENGTH_A + l, 1.f, 16.f, d[P::LENGTH_A + l], string::f("Lane %c length", 'A' + l), " steps")->snapEnabled = true;
 		}
 		configParam(P::TEMPO, 20.f, 300.f, d[P::TEMPO], "Tempo (4 ticks per quarter)", " BPM");
 		configButton(P::PLAY, "Play / stop");
@@ -236,7 +265,8 @@ struct Submarinicon : Module {
 		                                   "VCO 2 SUB", "VCO 2 PWM", "Cutoff (1 V/oct)", "Play (gate)", "Reset", "Trigger",
 		                                   "Rhythm 1", "Rhythm 2", "Rhythm 3", "Rhythm 4", "Clock (one tick per edge)",
 		                                   "External A (audio)", "External B (audio)", "Shape A (0-10 V, 8 bins)", "Shape B (0-10 V, 8 bins)",
-		                                   "Strike A", "Strike B", "Throw", "Cut (gate)", "Return L", "Return R (normalled to L)"};
+		                                   "Strike A", "Strike B", "Throw", "Cut (gate)", "Return L", "Return R (normalled to L)",
+		                                   "Learn pitch (poly 1 V/oct)", "Learn (trigger)"};
 		for (int i = 0; i < NUM_INPUTS; ++i) configInput(i, inNames[i]);
 		const char* outNames[NUM_OUTPUTS] = {"Classic VCA", "VCO 1 (A0)", "VCO 1 SUB 1 (A1)", "VCO 1 SUB 2 (A2)", "VCA EG",
 		                                     "VCO 2 (B0)", "VCO 2 SUB 1 (B1)", "VCO 2 SUB 2 (B2)", "VCF EG",
@@ -246,6 +276,7 @@ struct Submarinicon : Module {
 		                                     "Pitch A (poly)", "Gate A (poly)", "Pitch B (poly)", "Gate B (poly)"};
 		for (int i = 0; i < NUM_OUTPUTS; ++i) configOutput(i, outNames[i]);
 
+		for (auto& t : tablePtr) t.store(nullptr);
 		inst = std::make_unique<Instrument>();
 		inst->p = dub;
 		inst->setSampleRate(APP->engine->getSampleRate());
@@ -272,6 +303,33 @@ struct Submarinicon : Module {
 		p.seqQuantize = seqQuantize;
 		for (int j = 0; j < kRhythms; ++j) p.rhythmPhase[j] = phase[j];
 		for (int g = 0; g < kGroups; ++g) inst->polySlot[g] = std::clamp(polySlot[g], g * 3, g * 3 + 2);
+		p.learnSlot = selected;
+		p.learnLowest = learnLowest;
+		p.echoMode = EchoMode(std::clamp(echoMode, 0, 2));
+		p.restrikeInvert = restrikeInvert;
+		for (int l = 0; l < kLanes; ++l)
+			for (int i = 0; i < kMaxSteps; ++i) p.stepData[l][i] = steps[l][i];
+		for (int s = 0; s < kSlots; ++s) inst->table[s] = tablePtr[s].load();
+	}
+
+	// UI thread. "" selects the built-in bank.
+	bool setTable(int s, const std::string& path) {
+		std::shared_ptr<const fdam::WavetableBank> b;
+		if (!path.empty()) {
+			std::string err;
+			b = fdam::loadWavetable(path, &err);
+			if (!b) {
+				tableError[s] = err.empty() ? "cannot read the file" : err;
+				tablePath[s] = path;  // kept, so the patch still names it
+				return false;
+			}
+		}
+		retired[s] = table[s];
+		table[s] = b;
+		tablePtr[s].store(b.get());
+		tablePath[s] = path;
+		tableError[s].clear();
+		return true;
 	}
 	void defaultSettings() {
 		selected = 4;
@@ -285,6 +343,11 @@ struct Submarinicon : Module {
 		liveEdit = false;
 		trig10V = true;
 		seqForce5 = seqQuantize = false;
+		learnLowest = false;
+		echoMode = 0;
+		restrikeInvert = false;
+		for (auto& lane : steps)
+			for (auto& st : lane) st = Step{};
 		const int ph[kRhythms] = {2, 0, 0, 0};
 		for (int j = 0; j < kRhythms; ++j) phase[j] = ph[j];
 		polySlot[0] = 1;
@@ -299,6 +362,8 @@ struct Submarinicon : Module {
 		for (int j = 0; j < kRhythms; ++j) phase[j] = s.rhythmPhase[j];
 		accentRhythm = s.accentRhythm;
 		meetMask = int(s.meetMask);
+		for (int l = 0; l < kLanes; ++l)
+			for (int i = 0; i < kMaxSteps; ++i) steps[l][i] = s.stepData[l][i];
 		pendingClear = true;
 	}
 
@@ -332,6 +397,50 @@ struct Submarinicon : Module {
 		json_t* ps = json_array();
 		for (int g = 0; g < kGroups; ++g) json_array_append_new(ps, json_integer(polySlot[g]));
 		json_object_set_new(r, "polySlot", ps);
+		json_object_set_new(r, "learnLowest", json_boolean(learnLowest));
+		json_object_set_new(r, "echoMode", json_integer(echoMode));
+		json_object_set_new(r, "restrikeInvert", json_boolean(restrikeInvert));
+		json_object_set_new(r, "editorPage", json_integer(editorPage));
+		// Steps: only those that differ from the default.
+		json_t* sa = json_array();
+		for (int l = 0; l < kLanes; ++l)
+			for (int i = 0; i < kMaxSteps; ++i) {
+				const Step& st = steps[l][i];
+				if (st.isDefault()) continue;
+				json_t* o = json_object();
+				json_object_set_new(o, "lane", json_integer(l));
+				json_object_set_new(o, "step", json_integer(i));
+				json_object_set_new(o, "gate", json_boolean(st.gate));
+				json_object_set_new(o, "prob", json_real(st.prob));
+				json_object_set_new(o, "tie", json_boolean(st.tie));
+				json_object_set_new(o, "hits", json_integer(st.hits));
+				json_object_set_new(o, "glide", json_boolean(st.glide));
+				json_object_set_new(o, "shape", json_integer(st.shape));
+				json_object_set_new(o, "velocity", json_real(st.velocity));
+				json_t* lk = json_array();
+				for (const Lock& k : st.locks) {
+					json_t* e = json_array();
+					json_array_append_new(e, json_integer(k.type));
+					json_array_append_new(e, json_real(k.value));
+					json_array_append_new(lk, e);
+				}
+				json_object_set_new(o, "locks", lk);
+				json_array_append_new(sa, o);
+			}
+		json_object_set_new(r, "steps", sa);
+		// Learned chords (semitones from the anchor) and user wavetables.
+		json_t* la = json_array();
+		for (int s = 0; s < kSlots; ++s) {
+			json_t* v = json_array();
+			const Voicing& lv = inst->learned[s];
+			for (int i = 0; i < lv.count && i < kMaxTones; ++i) json_array_append_new(v, json_real(lv.semi[i]));
+			json_array_append_new(la, v);
+		}
+		json_object_set_new(r, "learned", la);
+		json_t* ta = json_array();
+		for (int s = 0; s < kSlots; ++s) json_array_append_new(ta, json_string(tablePath[s].c_str()));
+		json_object_set_new(r, "tables", ta);
+		json_object_set_new(r, "midi", midiIn.toJson());
 		return r;
 	}
 	void dataFromJson(json_t* r) override {
@@ -362,8 +471,77 @@ struct Submarinicon : Module {
 		if (json_t* a = json_object_get(r, "polySlot"))
 			for (int g = 0; g < kGroups && g < int(json_array_size(a)); ++g)
 				polySlot[g] = std::clamp(int(json_integer_value(json_array_get(a, size_t(g)))), g * 3, g * 3 + 2);
+		gb("learnLowest", learnLowest);
+		gi("echoMode", echoMode, 0, 2);
+		gb("restrikeInvert", restrikeInvert);
+		gi("editorPage", editorPage, 0, 1);
+		if (json_t* sa = json_object_get(r, "steps")) {
+			size_t k;
+			json_t* o;
+			json_array_foreach(sa, k, o) {
+				const int l = int(json_integer_value(json_object_get(o, "lane")));
+				const int i = int(json_integer_value(json_object_get(o, "step")));
+				if (l < 0 || l >= kLanes || i < 0 || i >= kMaxSteps) continue;
+				Step st;
+				if (json_t* x = json_object_get(o, "gate")) st.gate = json_boolean_value(x);
+				if (json_t* x = json_object_get(o, "prob")) st.prob = std::clamp(float(json_number_value(x)), 0.f, 1.f);
+				if (json_t* x = json_object_get(o, "tie")) st.tie = json_boolean_value(x);
+				if (json_t* x = json_object_get(o, "hits")) st.hits = std::clamp(int(json_integer_value(x)), 1, kMaxHits);
+				if (json_t* x = json_object_get(o, "glide")) st.glide = json_boolean_value(x);
+				if (json_t* x = json_object_get(o, "shape")) st.shape = std::clamp(int(json_integer_value(x)), -1, kShapes - 1);
+				if (json_t* x = json_object_get(o, "velocity")) st.velocity = std::clamp(float(json_number_value(x)), 0.f, 1.f);
+				if (json_t* lk = json_object_get(o, "locks"))
+					for (int m = 0; m < kLocks && m < int(json_array_size(lk)); ++m) {
+						json_t* e = json_array_get(lk, size_t(m));
+						st.locks[m].type = std::clamp(int(json_integer_value(json_array_get(e, 0))), 0, kLockTypes - 1);
+						st.locks[m].value = float(json_number_value(json_array_get(e, 1)));
+					}
+				steps[l][i] = st;
+			}
+		}
+		if (json_t* la = json_object_get(r, "learned"))
+			for (int s = 0; s < kSlots && s < int(json_array_size(la)); ++s) {
+				json_t* v = json_array_get(la, size_t(s));
+				Voicing lv;
+				for (int i = 0; i < int(json_array_size(v)) && i < kMaxTones; ++i) {
+					lv.id[lv.count] = lv.count;
+					lv.semi[lv.count++] = json_number_value(json_array_get(v, size_t(i)));
+				}
+				inst->learned[s] = lv;
+				++inst->learnedGen[s];
+			}
+		if (json_t* ta = json_object_get(r, "tables"))
+			for (int s = 0; s < kSlots && s < int(json_array_size(ta)); ++s) {
+				const char* path = json_string_value(json_array_get(ta, size_t(s)));
+				setTable(s, path ? path : "");  // a missing file keeps the built-in bank, with a warning
+			}
+		if (json_t* m = json_object_get(r, "midi")) midiIn.fromJson(m);
 		// Never restore a sounding note, a queued throw or echo audio (§11.2).
 		pendingClear = true;
+	}
+
+	// MIDI for this sample: notes, bend and CCs go to the instrument; the
+	// realtime messages into `in`.
+	void readMidi(Inputs& in, int64_t frame) {
+		midi::Message msg;
+		while (midiIn.tryPop(&msg, frame)) {
+			switch (msg.getStatus()) {
+				case 0x9: inst->midi.noteOn(msg.getNote(), msg.getValue()); break;
+				case 0x8: inst->midi.noteOff(msg.getNote()); break;
+				case 0xb: inst->midi.cc(msg.getNote(), msg.getValue()); break;
+				case 0xe: inst->midi.bend((int(msg.getValue()) << 7) | int(msg.getNote())); break;
+				case 0xf:
+					switch (msg.getChannel()) {
+						case 0x8: in.midiPulse = true; midiClockAge = 0; break;
+						case 0xa: in.midiStart = true; break;
+						case 0xb: in.midiContinue = true; break;
+						case 0xc: in.midiStop = true; break;
+						default: break;
+					}
+					break;
+				default: break;
+			}
+		}
 	}
 
 	void process(const ProcessArgs& args) override {
@@ -375,6 +553,10 @@ struct Submarinicon : Module {
 		if (pendingClear.exchange(false)) inst->clearLive();
 
 		Inputs in;
+		readMidi(in, args.frame);
+		if (midiClockAge < (1 << 30)) ++midiClockAge;
+		// A timing clock within the last half second selects MIDI as the source.
+		in.midiClockPresent = midiClockAge < int(0.5 * args.sampleRate);
 		for (int g = 0; g < kGroups; ++g) {
 			const int o = g * (VCO2_INPUT - VCO1_INPUT);
 			in.vco[g] = inputs[VCO1_INPUT + o].getVoltage();
@@ -383,6 +565,8 @@ struct Submarinicon : Module {
 			in.pwm[g] = inputs[VCO1_PWM_INPUT + o].getVoltage();
 			in.pwmConnected[g] = inputs[VCO1_PWM_INPUT + o].isConnected();
 			in.ext[g] = inputs[EXT_A_INPUT + g].getVoltageSum();
+			in.extChannels[g] = inputs[EXT_A_INPUT + g].getChannels();
+			for (int c = 0; c < std::min(in.extChannels[g], kMaxTones); ++c) in.extPoly[g][c] = inputs[EXT_A_INPUT + g].getVoltage(c);
 			in.shape[g] = inputs[SHAPE_A_INPUT + g].getVoltage();
 			in.shapeConnected[g] = inputs[SHAPE_A_INPUT + g].isConnected();
 			in.strike[g] = inputs[STRIKE_A_INPUT + g].getVoltage();
@@ -409,6 +593,9 @@ struct Submarinicon : Module {
 		in.returnLConnected = inputs[RETURN_L_INPUT].isConnected();
 		in.returnR = inputs[RETURN_R_INPUT].getVoltage();
 		in.returnRConnected = inputs[RETURN_R_INPUT].isConnected();
+		in.learnChannels = inputs[LEARN_PITCH_INPUT].getChannels();
+		for (int c = 0; c < std::min(in.learnChannels, 16); ++c) in.learnPitch[c] = inputs[LEARN_PITCH_INPUT].getVoltage(c);
+		in.learnTrig = inputs[LEARN_TRIG_INPUT].getVoltage() + (params[P::LEARN].getValue() > 0.5f ? 10.f : 0.f);
 
 		const Outputs o = inst->process(in);
 
@@ -464,9 +651,13 @@ struct Submarinicon : Module {
 			}
 			lights[MEET_LIGHT].setBrightness(meetGlow);
 			meetGlow = std::max(0.f, meetGlow - dt * 8.f);
-			for (int l = 0; l < kLanes; ++l)
-				for (int i = 0; i < kMaxSteps; ++i)
-					lights[STEP_LIGHT + l * 4 + i].setBrightness(o.pos[l] == i ? 1.f : (i < inst->p.length[l] ? 0.08f : 0.f));
+			for (int l = 0; l < kLanes; ++l) {
+				const int page = std::clamp(int(values[P::PAGE_A + l] + 0.5f), 0, 3);
+				for (int i = 0; i < 4; ++i) {
+					const int k = page * 4 + i;
+					lights[STEP_LIGHT + l * 4 + i].setBrightness(o.pos[l] == k ? 1.f : (k < inst->p.length[l] ? 0.08f : 0.f));
+				}
+			}
 			for (int g = 0; g < kGroups; ++g) {
 				const int a = g * (P::B_FREQ - P::A_FREQ);
 				lights[ASSIGN_LIGHT + g * 3 + 0].setBrightness(values[P::A_ASSIGN_P + a]);
@@ -534,6 +725,159 @@ struct SlotTab : widget::OpaqueWidget {
 	}
 };
 
+// Step edits are one undo step each.
+void editStep(Submarinicon* m, int lane, int step, std::function<void(Step&)> fn) {
+	history::ModuleChange* h = new history::ModuleChange;
+	h->name = string::f("SUBMARINICON step %c%d", 'A' + lane, step + 1);
+	h->moduleId = m->id;
+	h->oldModuleJ = m->toJson();
+	fn(m->steps[lane][step]);
+	h->newModuleJ = m->toJson();
+	APP->history->push(h);
+}
+
+std::string stepFlags(const Step& st) {
+	std::string f;
+	auto add = [&](const std::string& x) {
+		if (!f.empty()) f += " ";
+		f += x;
+	};
+	if (!st.gate) add("rest");
+	if (st.prob < 1.f) add(string::f("%d%%", int(std::lround(st.prob * 100.f))));
+	if (st.hits > 1) add(string::f("x%d", st.hits));
+	if (st.tie) add("tie");
+	if (st.glide) add("gl");
+	if (st.shape >= 0) add("ch");
+	if (st.velocity < 1.f) add(string::f("v%d", int(std::lround(st.velocity * 100.f))));
+	int locks = 0;
+	for (const Lock& l : st.locks) locks += l.type != LockNone;
+	if (locks) add(string::f("L%d", locks));
+	return f;
+}
+
+// A step knob: its value is the step's pitch; right-click edits the step.
+struct StepKnob : RoundSmallBlackKnob {
+	Submarinicon* sub = nullptr;
+	int lane = 0, step = 0;
+	void appendContextMenu(ui::Menu* menu) override {
+		if (!sub) return;
+		Submarinicon* m = sub;
+		const int l = lane, k = step;
+		const Step st = m->steps[l][k];
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel(string::f("SEQ %c step %d", 'A' + l, k + 1)));
+		menu->addChild(createCheckMenuItem("Gate (off: a rest)", "", [=]() { return m->steps[l][k].gate; },
+		                                   [=]() { editStep(m, l, k, [](Step& s) { s.gate = !s.gate; }); }));
+		menu->addChild(createCheckMenuItem("Tie (no new attack after a sounding step)", "", [=]() { return m->steps[l][k].tie; },
+		                                   [=]() { editStep(m, l, k, [](Step& s) { s.tie = !s.tie; }); }));
+		menu->addChild(createCheckMenuItem("Glide into this step", "", [=]() { return m->steps[l][k].glide; },
+		                                   [=]() { editStep(m, l, k, [](Step& s) { s.glide = !s.glide; }); }));
+		static const int probs[7] = {100, 90, 75, 50, 25, 10, 0};
+		menu->addChild(createSubmenuItem("Probability", string::f("%d%%", int(std::lround(st.prob * 100))), [=](Menu* sm) {
+			for (int pr : probs)
+				sm->addChild(createCheckMenuItem(string::f("%d%%", pr), "", [=]() { return std::lround(m->steps[l][k].prob * 100) == pr; },
+				                                 [=]() { editStep(m, l, k, [=](Step& s) { s.prob = pr / 100.f; }); }));
+		}));
+		menu->addChild(createSubmenuItem("Hits (ratchets)", string::f("%d", st.hits), [=](Menu* sm) {
+			for (int h = 1; h <= kMaxHits; ++h)
+				sm->addChild(createCheckMenuItem(string::f("%d", h), "", [=]() { return m->steps[l][k].hits == h; },
+				                                 [=]() { editStep(m, l, k, [=](Step& s) { s.hits = h; }); }));
+		}));
+		static const int vels[5] = {100, 85, 70, 50, 25};
+		menu->addChild(createSubmenuItem("Velocity", string::f("%d%%", int(std::lround(st.velocity * 100))), [=](Menu* sm) {
+			for (int v : vels)
+				sm->addChild(createCheckMenuItem(string::f("%d%%", v), "", [=]() { return std::lround(m->steps[l][k].velocity * 100) == v; },
+				                                 [=]() { editStep(m, l, k, [=](Step& s) { s.velocity = v / 100.f; }); }));
+		}));
+		menu->addChild(createSubmenuItem("Chord for this step's strikes", st.shape >= 0 ? shapeName(st.shape) : "slot's", [=](Menu* sm) {
+			sm->addChild(createCheckMenuItem("The slot's (no override)", "", [=]() { return m->steps[l][k].shape < 0; },
+			                                 [=]() { editStep(m, l, k, [](Step& s) { s.shape = -1; }); }));
+			for (int c = 0; c < kShapes; ++c)
+				sm->addChild(createCheckMenuItem(shapeName(c), "", [=]() { return m->steps[l][k].shape == c; },
+				                                 [=]() { editStep(m, l, k, [=](Step& s) { s.shape = c; }); }));
+		}));
+		for (int n = 0; n < kLocks; ++n) {
+			const Lock lk = st.locks[n];
+			std::string right = lk.type == LockNone ? "" : string::f("%s %g", lockName(lk.type), lk.value);
+			menu->addChild(createSubmenuItem(string::f("Lock %d", n + 1), right, [=](Menu* sm) {
+				sm->addChild(createCheckMenuItem("None", "", [=]() { return m->steps[l][k].locks[n].type == LockNone; },
+				                                 [=]() { editStep(m, l, k, [=](Step& s) { s.locks[n] = Lock{}; }); }));
+				auto values = [=](int type, std::vector<float> vs, const char* fmt) {
+					sm->addChild(createSubmenuItem(lockName(type), "", [=](Menu* vm) {
+						for (float v : vs)
+							vm->addChild(createCheckMenuItem(string::f(fmt, v), "", [=]() {
+								const Lock& c = m->steps[l][k].locks[n];
+								return c.type == type && c.value == v;
+							}, [=]() { editStep(m, l, k, [=](Step& s) { s.locks[n] = Lock{type, v}; }); }));
+					}));
+				};
+				std::vector<float> dens;
+				for (int d = 1; d <= 16; ++d) dens.push_back(float(d));
+				values(LockDen1, dens, "/ %.0f");
+				values(LockDen2, dens, "/ %.0f");
+				values(LockCutoff, {-3.f, -2.f, -1.f, -0.5f, 0.5f, 1.f, 2.f, 3.f}, "%+.1f oct");
+				values(LockDecay, {-2.f, -1.f, 1.f, 2.f}, "x 2^%+.0f");
+				values(LockPosition, {0.f, 0.25f, 0.5f, 0.75f, 1.f}, "%.2f");
+				values(LockWidth, {0.f, 0.25f, 0.5f, 0.75f, 1.f}, "%.2f");
+				values(LockSend, {0.f, 1.f}, "%.0f (1: send, 0: never)");
+			}));
+		}
+		menu->addChild(createMenuItem("Reset this step", "", [=]() { editStep(m, l, k, [](Step& s) { s = Step{}; }); }));
+	}
+};
+
+// Toggles the slot editor between its two pages.
+struct PageTab : widget::OpaqueWidget {
+	Submarinicon* module = nullptr;
+	void draw(const DrawArgs& args) override {
+		const bool more = module && module->editorPage == 1;
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 2.f);
+		nvgFillColor(args.vg, more ? kAmber : nvgRGB(0x2a, 0x2d, 0x33));
+		nvgFill(args.vg);
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+		if (!font) return;
+		nvgFontFaceId(args.vg, font->handle);
+		nvgFontSize(args.vg, 8.f);
+		nvgFillColor(args.vg, more ? nvgRGB(0, 0, 0) : kDim);
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, more ? "BACK" : "MORE", nullptr);
+	}
+	void onButton(const ButtonEvent& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && module) {
+			module->editorPage ^= 1;
+			e.consume(this);
+		}
+	}
+};
+
+// The MIDI input: shows the device, a click opens the device menu.
+struct SubMidiButton : widget::OpaqueWidget {
+	Submarinicon* module = nullptr;
+	void draw(const DrawArgs& args) override {
+		const bool on = module && module->midiIn.getDeviceId() >= 0;
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 2.f);
+		nvgFillColor(args.vg, on ? kTeal : nvgRGB(0x2a, 0x2d, 0x33));
+		nvgFill(args.vg);
+		std::shared_ptr<window::Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+		if (!font) return;
+		nvgFontFaceId(args.vg, font->handle);
+		nvgFontSize(args.vg, 8.f);
+		nvgFillColor(args.vg, on ? nvgRGB(0, 0, 0) : kDim);
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		nvgText(args.vg, box.size.x / 2, box.size.y / 2 + 0.5f, "MIDI", nullptr);
+	}
+	void onButton(const ButtonEvent& e) override {
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT && module) {
+			ui::Menu* menu = createMenu();
+			menu->addChild(createMenuLabel("SUBMARINICON MIDI in"));
+			appendMidiMenu(menu, &module->midiIn);
+			e.consume(this);
+		}
+	}
+};
+
 // The selected slot: engine, destination, chord and the notes it plays.
 struct EditorDisplay : widget::Widget {
 	Submarinicon* module = nullptr;
@@ -594,7 +938,10 @@ struct EditorDisplay : widget::Widget {
 }  // namespace
 
 struct SubmariniconWidget : ModuleWidget {
-	std::vector<widget::Widget*> slotWidgets[kSlots];
+	std::vector<widget::Widget*> slotWidgets[kSlots];   // page 1 controls per slot
+	std::vector<widget::Widget*> slotWidgets2[kSlots];  // page 2 controls per slot
+	std::vector<widget::Widget*> page1Labels, page2Labels;
+	std::vector<widget::Widget*> stepWidgets[kLanes][kMaxSteps];
 
 	SubmariniconWidget(Submarinicon* module) {
 		using M = Submarinicon;
@@ -678,12 +1025,24 @@ struct SubmariniconWidget : ModuleWidget {
 		for (int l = 0; l < kLanes; ++l) {
 			const float y = 52.f + 17.f * l;
 			const int o = l * (P::B_FREQ - P::A_FREQ);
+			(void)o;
 			addLabel(this, Vec(86.f, y - 6.4f), l ? "SEQ B" : "SEQ A", 4.8f, kRose);
-			for (int i = 0; i < kMaxSteps; ++i) {
-				const float x = 92.f + 12.f * i;
-				small(x, y + 1.f, P::A_STEP1 + o + i, nullptr);
-				addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(x + 5.f, y - 4.f)), module, M::STEP_LIGHT + l * 4 + i));
+			addTextSwitch(this, Vec(113.f, y - 7.6f), Vec(13.f, 3.6f), module, P::PAGE_A + l, nullptr, 5.2f);
+			for (int k = 0; k < kMaxSteps; ++k) {
+				const float x = 92.f + 12.f * (k % 4);
+				StepKnob* w = createParamCentered<StepKnob>(mm2px(Vec(x, y + 1.f)), module, P::stepParam(l, k));
+				w->sub = module;
+				w->lane = l;
+				w->step = k;
+				addParam(w);
+				stepWidgets[l][k].push_back(w);
+				DynLabel* f = addDyn(this, Vec(x, y + 6.7f), 11.5f, [=]() {
+					return module ? stepFlags(module->steps[l][k]) : std::string();
+				}, 3.7f, kTeal);
+				stepWidgets[l][k].push_back(f);
 			}
+			for (int i = 0; i < 4; ++i)
+				addChild(createLightCentered<SmallLight<RedLight>>(mm2px(Vec(92.f + 12.f * i + 5.f, y - 4.f)), module, M::STEP_LIGHT + l * 4 + i));
 			addTextSwitch(this, Vec(143.5f, y - 3.f), Vec(12.f, 4.f), module, P::LOGIC_A + l, nullptr, 6.f);
 			trim(143.5f, y + 3.f, P::LENGTH_A + l, nullptr);
 			addLabel(this, Vec(143.5f, y + 7.4f), "LEN", 4.f, kDim);
@@ -706,16 +1065,21 @@ struct SubmariniconWidget : ModuleWidget {
 		addTextSwitch(this, Vec(103.f, 95.5f), Vec(13.f, 4.f), module, P::QUANTIZE, nullptr, 6.f);
 		trim(114.5f, 95.f, P::FINE, nullptr);
 		addLabel(this, Vec(114.5f, 91.2f), "FINE", 4.f, kDim);
-		addDyn(this, Vec(134.f, 95.5f), 30.f, [=]() {
-			if (!module) return std::string("145 BPM  meet 15");
+		trim(124.f, 95.f, P::GLIDE, nullptr);
+		addLabel(this, Vec(124.f, 91.2f), "GLIDE", 4.f, kDim);
+		addDyn(this, Vec(139.f, 95.5f), 22.f, [=]() {
+			if (!module) return std::string("145.0 BPM");
 			const auto& s = module->snap;
-			std::string t = s.external ? (s.waiting ? std::string("EXT wait") : string::f("EXT %.1f BPM", 60.0 / std::max(1e-3, s.quarterS)))
-			                           : string::f("%.1f BPM", module->params[P::TEMPO].getValue());
-			if (s.meetIn > 0) t += string::f("  meet %lld", s.meetIn);
-			else if (s.meetIn == -1) t += "  meet >256";
-			else if (module->meetMask) t += "  meet never";
-			return t;
+			if (s.external) return s.waiting ? std::string("WAIT") : string::f("ext %.1f", 60.0 / std::max(1e-3, s.quarterS));
+			return string::f("%.1f BPM", module->params[P::TEMPO].getValue());
 		}, 4.4f, kAmber);
+		addDyn(this, Vec(145.f, 90.6f), 10.f, [=]() {
+			if (!module) return std::string("15");
+			const auto& s = module->snap;
+			if (s.meetIn > 0) return string::f("%lld", s.meetIn);
+			if (s.meetIn == -1) return std::string(">256");
+			return std::string(module->meetMask ? "never" : "");
+		}, 4.f, kAmber);
 
 		// ---- Slot editor ----
 		header(182.f, 13.f, "SLOT");
@@ -741,7 +1105,7 @@ struct SubmariniconWidget : ModuleWidget {
 			const int k = f - 6 + 2;
 			const float y = text ? 44.f + 8.f * (f / 4) : 54.f + 14.f * (k / 4);
 			const float xx = 160.f + 14.f * (text ? f % 4 : k % 4);
-			addLabel(this, Vec(xx, y + (text ? 3.6f : 5.9f)), fieldLabels[f], 4.3f, kDim);
+			page1Labels.push_back(addLabel(this, Vec(xx, y + (text ? 3.6f : 5.9f)), fieldLabels[f], 4.3f, kDim));
 			for (int s = 0; s < kSlots; ++s) {
 				const int id = P::slotParam(s, f);
 				widget::Widget* w = nullptr;
@@ -754,6 +1118,56 @@ struct SubmariniconWidget : ModuleWidget {
 				}
 				slotWidgets[s].push_back(w);
 			}
+		}
+		// Page 2 (MORE): chord change, lead glide, strum, LEARN, the slot's wavetable.
+		PageTab* pt = new PageTab;
+		pt->module = module;
+		pt->box.size = mm2px(Vec(9.f, 3.6f));
+		pt->box.pos = mm2px(Vec(201.f, 10.8f));
+		addChild(pt);
+		page2Labels.push_back(addLabel(this, Vec(160.f, 47.6f), "CHANGE", 4.3f, kDim));
+		page2Labels.push_back(addLabel(this, Vec(174.f, 47.6f), "STRUM DIR", 4.3f, kDim));
+		page2Labels.push_back(addLabel(this, Vec(160.f, 59.9f), "GLIDE", 4.3f, kDim));
+		page2Labels.push_back(addLabel(this, Vec(174.f, 59.9f), "STRUM", 4.3f, kDim));
+		for (int s = 0; s < kSlots; ++s) {
+			slotWidgets2[s].push_back(addTextSwitch(this, Vec(160.f, 43.4f), Vec(13.4f, 4.6f), module, P::slot2Param(s, P::FLD2_CHANGE), nullptr, 5.6f));
+			slotWidgets2[s].push_back(addTextSwitch(this, Vec(174.f, 43.4f), Vec(13.4f, 4.6f), module, P::slot2Param(s, P::FLD2_STRUM_DIR), nullptr, 5.6f));
+			for (int f = 0; f < 2; ++f) {
+				app::ParamWidget* k = createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(160.f + 14.f * f, 54.f)), module,
+				                                                              P::slot2Param(s, f ? P::FLD2_STRUM : P::FLD2_LEAD_GLIDE));
+				addParam(k);
+				slotWidgets2[s].push_back(k);
+			}
+		}
+		{
+			app::ParamWidget* lb = createParamCentered<VCVButton>(mm2px(Vec(195.f, 45.f)), module, P::LEARN);
+			addParam(lb);
+			page2Labels.push_back(lb);
+			page2Labels.push_back(addLabel(this, Vec(195.f, 49.8f), "LEARN", 4.3f, kDim));
+			page2Labels.push_back(addDyn(this, Vec(195.f, 54.f), 24.f, [=]() {
+				return module ? std::string(module->learnLowest ? "from the lowest" : "from the anchor") : std::string("from the anchor");
+			}, 3.9f, kAmber));
+			page2Labels.push_back(addDyn(this, Vec(182.f, 68.f), 54.f, [=]() {
+				if (!module) return std::string("learned: -");
+				const Voicing& lv = module->inst->learned[module->selected];
+				if (!lv.count) return std::string("learned: nothing yet (CHORD: Learned)");
+				std::string t = "learned:";
+				for (int i = 0; i < lv.count; ++i) t += string::f(" %+.0f", lv.semi[i]);
+				return t;
+			}, 4.2f, kTeal));
+			page2Labels.push_back(addDyn(this, Vec(182.f, 75.f), 54.f, [=]() {
+				if (!module) return std::string("table: built-in");
+				const int s = module->selected;
+				if (!module->tableError[s].empty()) return "table missing: " + system::getFilename(module->tablePath[s]);
+				if (module->tablePath[s].empty()) return std::string("table: built-in (menu: load)");
+				return "table: " + system::getFilename(module->tablePath[s]);
+			}, 4.2f, kTeal));
+			page2Labels.push_back(addDyn(this, Vec(182.f, 82.f), 54.f, [=]() {
+				return std::string("PM: POSITION ratio, SCAN index, SPREAD feedback");
+			}, 3.7f, kDim));
+			page2Labels.push_back(addDyn(this, Vec(182.f, 86.f), 54.f, [=]() {
+				return std::string("Modal: POSITION material, SCAN strike, SPREAD damping");
+			}, 3.7f, kDim));
 		}
 
 		// ---- Classic path, stab, dub ----
@@ -811,6 +1225,14 @@ struct SubmariniconWidget : ModuleWidget {
 			{{M::SEQ1_OUTPUT, "SEQ1", true}, {M::SEQ1_CLK_OUTPUT, "CLK1", true}, {M::SEQ2_OUTPUT, "SEQ2", true}, {M::SEQ2_CLK_OUTPUT, "CLK2", true}},
 			{{-1, "", false}, {M::CLOCK_INPUT, "CLOCK", false}, {M::CLOCK_OUTPUT, "CLOCK", true}, {M::TRIGGER_OUTPUT, "TRIG", true}},
 		};
+		{
+			SubMidiButton* mb = new SubMidiButton;
+			mb->module = module;
+			mb->box.size = mm2px(Vec(8.f, 5.f));
+			mb->box.pos = mm2px(Vec(268.5f - 4.f, 18.f + 14.f * 7 - 2.5f));
+			addChild(mb);
+			addLabel(this, Vec(268.5f, 18.f + 14.f * 7 - 5.5f), "MIDI IN", 4.f, kDim);
+		}
 		for (int r = 0; r < 8; ++r)
 			for (int c = 0; c < 4; ++c) {
 				const J& j = field[r][c];
@@ -822,19 +1244,19 @@ struct SubmariniconWidget : ModuleWidget {
 			}
 
 		// ---- Added buses ----
-		const J extra[25] = {
+		const J extra[27] = {
 			{M::EXT_A_INPUT, "EXT A", false}, {M::EXT_B_INPUT, "EXT B", false}, {M::SHAPE_A_INPUT, "SHAPE A", false},
 			{M::SHAPE_B_INPUT, "SHAPE B", false}, {M::STRIKE_A_INPUT, "STRK A", false}, {M::STRIKE_B_INPUT, "STRK B", false},
 			{M::THROW_INPUT, "THROW", false}, {M::CUT_INPUT, "CUT", false}, {M::RETURN_L_INPUT, "RET L", false},
-			{M::RETURN_R_INPUT, "RET R", false},
+			{M::RETURN_R_INPUT, "RET R", false}, {M::LEARN_PITCH_INPUT, "LEARN V", false}, {M::LEARN_TRIG_INPUT, "LEARN", false},
 			{M::MAIN_L_OUTPUT, "MAIN L", true}, {M::MAIN_R_OUTPUT, "MAIN R", true}, {M::BASS_OUTPUT, "BASS", true},
 			{M::STAB_L_OUTPUT, "STAB L", true}, {M::STAB_R_OUTPUT, "STAB R", true}, {M::ECHO_L_OUTPUT, "ECHO L", true},
 			{M::ECHO_R_OUTPUT, "ECHO R", true}, {M::SEND_L_OUTPUT, "SEND L", true}, {M::SEND_R_OUTPUT, "SEND R", true},
 			{M::MEET_OUTPUT, "MEET", true}, {M::DIVISIONS_OUTPUT, "DIVS", true}, {M::PITCH_A_OUTPUT, "PITCH A", true},
 			{M::GATE_A_OUTPUT, "GATE A", true}, {M::PITCH_B_OUTPUT, "PITCH B", true}, {M::GATE_B_OUTPUT, "GATE B", true},
 		};
-		for (int i = 0; i < 25; ++i) {
-			const Vec pos(8.f + 10.f * i + (i >= 10 ? 4.f : 0.f), 117.f);
+		for (int i = 0; i < 27; ++i) {
+			const Vec pos(7.f + 9.4f * i + (i >= 12 ? 4.f : 0.f), 117.f);
 			const J& j = extra[i];
 			if (j.out) addOutput(createOutputCentered<PJ301MPort>(mm2px(pos), module, j.id));
 			else addInput(createInputCentered<PJ301MPort>(mm2px(pos), module, j.id));
@@ -845,8 +1267,18 @@ struct SubmariniconWidget : ModuleWidget {
 	void step() override {
 		Submarinicon* m = dynamic_cast<Submarinicon*>(module);
 		const int sel = m ? m->selected : 4;
-		for (int s = 0; s < kSlots; ++s)
-			for (widget::Widget* w : slotWidgets[s]) w->visible = s == sel;
+		const int page = m ? m->editorPage : 0;
+		for (int s = 0; s < kSlots; ++s) {
+			for (widget::Widget* w : slotWidgets[s]) w->visible = s == sel && page == 0;
+			for (widget::Widget* w : slotWidgets2[s]) w->visible = s == sel && page == 1;
+		}
+		for (widget::Widget* w : page1Labels) w->visible = page == 0;
+		for (widget::Widget* w : page2Labels) w->visible = page == 1;
+		for (int l = 0; l < kLanes; ++l) {
+			const int lp = m ? std::clamp(int(m->params[P::PAGE_A + l].getValue() + 0.5f), 0, 3) : 0;
+			for (int k = 0; k < kMaxSteps; ++k)
+				for (widget::Widget* w : stepWidgets[l][k]) w->visible = k / 4 == lp;
+		}
 		ModuleWidget::step();
 	}
 
@@ -914,8 +1346,37 @@ struct SubmariniconWidget : ModuleWidget {
 		menu->addChild(createIndexSubmenuItem("PITCH / GATE B follow", {"B0", "B1", "B2"}, [=]() { return size_t(m->polySlot[1] - 3); },
 		                                      [=](size_t i) { m->polySlot[1] = 3 + int(i); }));
 
+		menu->addChild(createBoolPtrMenuItem("LEARN: intervals from the lowest note (off: from the slot's anchor)", "", &m->learnLowest));
+		const int sel = m->selected;
+		menu->addChild(createSubmenuItem(string::f("%s wavetable", slotName(sel)),
+		                                 m->tablePath[sel].empty() ? "built-in" : system::getFilename(m->tablePath[sel]), [=](Menu* sub) {
+			sub->addChild(createMenuItem("Load WAV (Serum tables or single cycles)...", "", [=]() {
+				osdialog_filters* filters = osdialog_filters_parse("WAV:wav,WAV");
+				char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
+				osdialog_filters_free(filters);
+				if (!path) return;
+				const std::string pth = path;
+				std::free(path);
+				history::ModuleChange* h = new history::ModuleChange;
+				h->name = "SUBMARINICON wavetable";
+				h->moduleId = m->id;
+				h->oldModuleJ = m->toJson();
+				m->setTable(sel, pth);
+				h->newModuleJ = m->toJson();
+				APP->history->push(h);
+			}));
+			sub->addChild(createMenuItem("Built-in (the study's six frames)", "", [=]() { m->setTable(sel, ""); }));
+			if (!m->tableError[sel].empty()) sub->addChild(createMenuLabel("Last load failed: " + m->tableError[sel]));
+		}));
+
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("MIDI in (notes transpose or play, bend, CCs, clock)"));
+		appendMidiMenu(menu, &m->midiIn);
+
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuLabel("Echo and jacks"));
+		menu->addChild(createIndexPtrSubmenuItem("Echo return", {"Audio", "Re-strikes (events)", "Both"}, &m->echoMode));
+		menu->addChild(createBoolPtrMenuItem("Re-strikes climb one inversion per echo", "", &m->restrikeInvert));
 		menu->addChild(createBoolPtrMenuItem("Echo time synced (off: free, TIME x 50 ms)", "", &m->delaySync));
 		menu->addChild(createBoolPtrMenuItem("Clock, trigger and SEQ clocks at 10 V (off: 5 V)", "", &m->trig10V));
 		menu->addChild(createBoolPtrMenuItem("SEQ outs at full +-5 V", "", &m->seqForce5));

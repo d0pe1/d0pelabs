@@ -17,5 +17,10 @@ First version.
   FDAM's ladder and the shared VCA, the Bass and Stab buses with their own contours, the stereo
   stab filter, the bounded dub echo with THROW, AUTO, CUT and CLEAR. The five study passes
   render in the kit's layout with 10 ms envelope correlation 0.85-0.97 against SUBMARINICON_145.wav.
-- **Stage 4, the Rack module**: 60 HP panel, 173 parameters (each slot its own), 26 inputs, 30
-  outputs, scenes with undo, the menu settings in the patch.
+- **Stage 4, the Rack module**: 60 HP panel, each slot with its own parameters, scenes with undo,
+  the menu settings in the patch.
+- **Stage 5, expansion**: sixteen steps per lane with gate, probability, tie, ratchets, glide, a
+  chord, velocity and four locks per step (right-click a step knob); MIDI (notes, bend, the CC
+  table with knob takeover, clock / Start / Continue / Stop); Lead voice leading with glide,
+  strum, LEARN from a polyphonic cable; PM and Modal engines; poly EXT returns; user wavetables
+  from WAV; re-strikes (an echo of events). 225 parameters, 28 inputs, 30 outputs.

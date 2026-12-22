@@ -33,10 +33,23 @@ enum ParamId {
 	CUTOFF, RESONANCE, DRIVE, VOLUME, F_ATTACK, F_DECAY, F_DEPTH, EG_MODE, A_ATTACK, A_DECAY,
 	STAB_CUTOFF, STAB_RES, STAB_ENV,
 	TIME, FEEDBACK, CROSS, LOW_CUT, HIGH_CUT, DRY, RETURN, THROW, CUT, AUTO, MAIN, CLEAR,
+	// 2.4: steps 5-16 of each lane (pages 2-4), the page shown, glide time
+	A_STEP5, B_STEP5 = A_STEP5 + 12, PAGE_A = B_STEP5 + 12, PAGE_B, GLIDE,
+	// 2.4: a second block of slot fields (6 x SLOT2_FIELDS), then LEARN
+	SLOT2_BASE,
+	LEARN = SLOT2_BASE + kSlots * 4,
 	NUM_PARAMS
 };
 
+enum Slot2Field { FLD2_CHANGE = 0, FLD2_LEAD_GLIDE, FLD2_STRUM, FLD2_STRUM_DIR, SLOT2_FIELDS };
+static_assert(SLOT2_FIELDS == 4, "LEARN follows the second slot block");
+
 inline int slotParam(int slot, int field) { return SLOT_BASE + slot * SLOT_FIELDS + field; }
+inline int slot2Param(int slot, int field) { return SLOT2_BASE + slot * SLOT2_FIELDS + field; }
+// Step i (0..15) of lane / group g.
+inline int stepParam(int g, int i) {
+	return i < 4 ? A_STEP1 + g * (B_FREQ - A_FREQ) + i : A_STEP5 + g * 12 + (i - 4);
+}
 
 // Knob value <-> quantity.
 inline double slotDecaySeconds(float k) { return 0.02 * std::pow(200.0, double(std::clamp(k, 0.f, 1.f))); }
@@ -62,7 +75,7 @@ inline void toParams(const float* v, Params& p) {
 		gp.assignParent = v[A_ASSIGN_P + o] > 0.5f;
 		gp.assignSub[0] = v[A_ASSIGN_S1 + o] > 0.5f;
 		gp.assignSub[1] = v[A_ASSIGN_S2 + o] > 0.5f;
-		for (int i = 0; i < kMaxSteps; ++i) gp.steps[i] = v[A_STEP1 + o + i];
+		for (int i = 0; i < kMaxSteps; ++i) gp.steps[i] = v[stepParam(g, i)];
 	}
 	for (int s = 0; s < kSlots; ++s) {
 		SlotParams& sp = p.slot[s];
@@ -85,7 +98,12 @@ inline void toParams(const float* v, Params& p) {
 		sp.scan = std::clamp(f(FLD_SCAN), -1.f, 1.f);
 		sp.transpose = float(std::clamp(i(FLD_TRANSPOSE), -36, 36));
 		sp.decay = float(slotDecaySeconds(f(FLD_DECAY)));
+		sp.change = Change(std::clamp(int(std::lround(v[slot2Param(s, FLD2_CHANGE)])), 0, 1));
+		sp.leadGlide = std::clamp(v[slot2Param(s, FLD2_LEAD_GLIDE)], 0.f, 0.25f);
+		sp.strumMs = std::clamp(v[slot2Param(s, FLD2_STRUM)], 0.f, 32.f);
+		sp.strumDir = StrumDir(std::clamp(int(std::lround(v[slot2Param(s, FLD2_STRUM_DIR)])), 0, 2));
 	}
+	p.glideSeconds = std::clamp(v[GLIDE], 0.f, 2.f);
 	for (int j = 0; j < kRhythms; ++j) p.rhythm[j] = v[RATE1 + j];
 	for (int l = 0; l < kLanes; ++l) {
 		unsigned r = 0;
@@ -93,7 +111,7 @@ inline void toParams(const float* v, Params& p) {
 			if (v[ROUTE_A1 + l * 4 + j] > 0.5f) r |= 1u << j;
 		p.routes[l] = r;
 		p.logic[l] = Logic(std::clamp(int(std::lround(v[LOGIC_A + l])), 0, 3));
-		p.length[l] = std::clamp(int(std::lround(v[LENGTH_A + l])), 1, kMaxSteps);
+		p.length[l] = std::clamp(int(std::lround(v[LENGTH_A + l])), 1, kMaxSteps);  // 1..16 since 2.4
 	}
 	p.bpm = std::clamp(v[TEMPO], 20.f, 300.f);
 	p.range = std::clamp(int(std::lround(v[RANGE])), 0, 2);
@@ -136,8 +154,11 @@ inline void fromParams(const Params& p, float* v) {
 		v[A_ASSIGN_P + o] = gp.assignParent ? 1.f : 0.f;
 		v[A_ASSIGN_S1 + o] = gp.assignSub[0] ? 1.f : 0.f;
 		v[A_ASSIGN_S2 + o] = gp.assignSub[1] ? 1.f : 0.f;
-		for (int i = 0; i < kMaxSteps; ++i) v[A_STEP1 + o + i] = gp.steps[i];
+		for (int i = 0; i < kMaxSteps; ++i) v[stepParam(g, i)] = gp.steps[i];
+		v[PAGE_A + g] = 0.f;
 	}
+	v[GLIDE] = p.glideSeconds;
+	v[LEARN] = 0.f;
 	for (int s = 0; s < kSlots; ++s) {
 		const SlotParams& sp = p.slot[s];
 		auto set = [&](int field, float x) { v[slotParam(s, field)] = x; };
@@ -158,6 +179,10 @@ inline void fromParams(const Params& p, float* v) {
 		set(FLD_SCAN, sp.scan);
 		set(FLD_TRANSPOSE, std::round(sp.transpose));
 		set(FLD_DECAY, slotDecayKnob(sp.decay));
+		v[slot2Param(s, FLD2_CHANGE)] = float(int(sp.change));
+		v[slot2Param(s, FLD2_LEAD_GLIDE)] = sp.leadGlide;
+		v[slot2Param(s, FLD2_STRUM)] = sp.strumMs;
+		v[slot2Param(s, FLD2_STRUM_DIR)] = float(int(sp.strumDir));
 	}
 	for (int j = 0; j < kRhythms; ++j) v[RATE1 + j] = p.rhythm[j];
 	for (int l = 0; l < kLanes; ++l) {

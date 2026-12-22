@@ -14,7 +14,7 @@ namespace submarinicon {
 
 constexpr int kRhythms = 4;
 constexpr int kLanes = 2;
-constexpr int kMaxSteps = 4;
+constexpr int kMaxSteps = 16;
 
 // Rising threshold 1 V, re-arm below 0.1 V (§9.1). Non-finite reads as 0 V.
 struct Schmitt {
@@ -178,7 +178,8 @@ inline int64_t nextMeet(const Pattern& p, unsigned mask, uint64_t from, int hori
 	return -1;
 }
 
-enum class ClockSource : int { Internal = 0, External };
+// MIDI: 24 clocks per quarter, every 6th a tick; it outranks the CLOCK jack.
+enum class ClockSource : int { Internal = 0, External, Midi };
 
 // The master clock: decides on which samples a master edge happens.
 // Internal: tick k of a constant-tempo segment lands on
@@ -253,14 +254,25 @@ struct MasterClock {
 	double quarterSeconds() const {
 		if (source == ClockSource::Internal) return 60.0 / bpm;
 		if (interval <= 0.0) return 0.0;
-		return interval * double(std::max(1, ppqn)) / fs;
+		return interval * double(source == ClockSource::Midi ? 24 : std::max(1, ppqn)) / fs;
+	}
+	// External pulses per master tick.
+	uint64_t pulsesPerTick() const {
+		if (source == ClockSource::Midi) return 6u;
+		return convert ? uint64_t(std::max(1, ppqn / std::max(1, ticksPerQuarter))) : 1u;
+	}
+	// Samples per master tick (0 when unknown): ratchets divide this.
+	double tickSamples() const {
+		if (source == ClockSource::Internal) return period;
+		return interval > 0.0 ? interval * double(pulsesPerTick()) : 0.0;
 	}
 
 	// One sample. `running`: the transport plays. Returns true on a master
 	// edge. The CLOCK input's Schmitt state is tracked even while stopped.
-	bool process(bool running, float clockV) {
+	bool process(bool running, float clockV, bool midiPulse = false) {
 		bool fire = false;
-		const bool rise = edge.process(clockV);
+		bool rise = edge.process(clockV);
+		if (source == ClockSource::Midi) rise = midiPulse;
 		if (source == ClockSource::Internal) {
 			if (running && !wasRunning) rebase(frozen);
 			if (!running && wasRunning) frozen = position();
@@ -280,8 +292,7 @@ struct MasterClock {
 				lastEdge = n;
 				waiting = false;
 				if (running) {
-					const uint64_t per = convert ? uint64_t(std::max(1, ppqn / std::max(1, ticksPerQuarter))) : 1u;
-					if (edgeCount % per == 0) fire = true;
+					if (edgeCount % pulsesPerTick() == 0) fire = true;
 					++edgeCount;
 				}
 			} else if (lastEdge >= 0 && !waiting) {
@@ -309,6 +320,8 @@ struct TransportIn {
 	float resetV = 0.f;                 // jack + button, volts
 	bool nextButton = false;            // rising edge
 	float clockV = 0.f;
+	bool midiPulse = false;             // a MIDI timing clock this sample
+	bool midiStart = false, midiStop = false, midiContinue = false;
 };
 
 struct TransportOut {
@@ -341,11 +354,15 @@ struct Transport {
 		} else {
 			playJack.process(0.f);
 		}
+		// MIDI Start: step 1, phase 0, run. Continue: run. Stop: stop.
+		if (in.midiStop) stop = true;
+		if (in.midiContinue) start = true;
+		if (in.midiStart) start = true;
 		if (stop) running = false;
 		else if (start) running = true;
 
 		// 2. RESET: step 1, phase 0; a tick just before it was the downbeat.
-		o.resetEdge = resetIn.process(in.resetV);
+		o.resetEdge = resetIn.process(in.resetV) || (in.midiStart && !stop);
 		o.held = resetIn.high;
 		bool lateDownbeat = false;
 		if (o.resetEdge) {
@@ -359,7 +376,7 @@ struct Transport {
 		if (o.next) lanes.next(p);
 
 		// 3. The master edge.
-		const bool edge = clock.process(running, in.clockV);
+		const bool edge = clock.process(running, in.clockV, in.midiPulse);
 		if ((edge || lateDownbeat) && running) {
 			o.tick = true;
 			o.ev = lanes.tick(p, o.held || o.next);

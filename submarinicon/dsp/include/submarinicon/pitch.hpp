@@ -103,6 +103,7 @@ struct GroupPitchIn {
 	double fineCents = 0.0;        // global +-50
 	double transposeOct = 0.0;     // global musical transpose
 	Grid grid = Grid::Free;
+	double glideCoef = 1.0;        // 1: the step lands at once; less: a log-frequency glide
 };
 
 struct GroupPitch {
@@ -111,6 +112,7 @@ struct GroupPitch {
 	double parentHz = kC4;
 	double parentOct = 0.0;
 	int den[2] = {8, 8};
+	double stepNow = 0.0;          // the stepped octave offset, after glide
 
 	void init(const GroupPitchIn& in) {
 		const double v = in.stepS * rangeOctaves(in.range);
@@ -123,7 +125,10 @@ struct GroupPitch {
 	void process(const GroupPitchIn& in) {
 		const double v = (std::isfinite(in.stepS) ? std::clamp(in.stepS, -1.0, 1.0) : 0.0) * rangeOctaves(in.range);
 		const double panel = qPanel.process(parentKnobOctaves(in.freqKnob), in.grid, true);
-		const double step = in.assignParent ? qStep.process(v, in.grid, false) : 0.0;
+		const double stepTarget = in.assignParent ? qStep.process(v, in.grid, false) : 0.0;
+		if (in.glideCoef >= 1.0) stepNow = stepTarget;
+		else stepNow += in.glideCoef * (stepTarget - stepNow);
+		const double step = stepNow;
 		const double jack = std::isfinite(in.jack) ? std::clamp(in.jack, -10.0, 10.0) : 0.0;
 		const double fine = std::isfinite(in.fineCents) ? std::clamp(in.fineCents, -50.0, 50.0) : 0.0;
 		parentOct = panel + step + jack + fine / 1200.0 + in.transposeOct;
