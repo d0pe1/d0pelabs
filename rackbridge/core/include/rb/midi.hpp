@@ -302,9 +302,9 @@ private:
 	}
 	// Deal the sounding notes (and the new one) out by pitch.
 	// LOW_HIGH / HIGH_LOW queue note-ons and deal them out once, in flush(): a chord's notes
-	// arrive one by one within the same sample, and re-sorting after each would move every
-	// voice up to 15 times (a pitch leaving one channel and arriving on the next reads as
-	// note-off + note-on of the same pitch to CV-MIDI, which then drops it).
+	// arrive one by one within the same sample, and re-sorting after each would move voices
+	// and fire RETRIG up to 15 times while the chord builds up. (Verified end to end
+	// Live -> VOICE -> CV-MIDI -> Live: 16-note chords come back complete in both modes.)
 	int sorted(int note, int vel, int) {
 		for (int i = 0; i < pendingN_; ++i)
 			if (pending_[i].note == note) {
