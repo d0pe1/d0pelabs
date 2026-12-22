@@ -159,6 +159,72 @@ int main() {
 		p.voices = 99;
 		expect(p.count() == 16, "voice count is clamped to 16");
 	}
+	{
+		// Issue #5: reducing the voice count and restoring it must not resurrect
+		// released voices. ROTATE, four notes played and released, shrink then grow.
+		rb::MidiPolyVoice p;
+		p.setVoices(4);
+		p.apply(ev(0x90, 60, 100));
+		p.apply(ev(0x90, 61, 100));
+		p.apply(ev(0x90, 62, 100));
+		p.apply(ev(0x90, 63, 100));
+		expect(p.gate(0) && p.gate(1) && p.gate(2) && p.gate(3), "issue #5: four notes on four ROTATE voices");
+		p.apply(ev(0x80, 60, 0));
+		p.apply(ev(0x80, 61, 0));
+		p.apply(ev(0x80, 62, 0));
+		p.apply(ev(0x80, 63, 0));
+		p.setVoices(2);
+		p.setVoices(4);
+		expect(!p.gate(0) && !p.gate(1) && !p.gate(2) && !p.gate(3) && !p.anyGate(),
+		       "issue #5: shrink to 2 and grow back to 4 leaves gates 0,0,0,0");
+		expect(p.apply(ev(0x90, 60, 100)) == 0 && p.gate(0), "issue #5: a fresh note-on still gates after shrink/grow");
+	}
+	{
+		// Issue #5, held variant: a shrink while notes sound retires the removed
+		// voices; growing again leaves them silent until the next note-on.
+		rb::MidiPolyVoice p;
+		p.setVoices(4);
+		p.apply(ev(0x90, 60, 100));
+		p.apply(ev(0x90, 61, 100));
+		p.apply(ev(0x90, 62, 100));
+		p.apply(ev(0x90, 63, 100));
+		p.setVoices(2);
+		expect(p.gate(0) && p.gate(1) && !p.gate(2) && !p.gate(3), "issue #5: shrink to 2 retires held voices 3 and 4");
+		p.setVoices(4);
+		expect(p.gate(0) && p.gate(1) && !p.gate(2) && !p.gate(3), "issue #5: growing back does not resurrect retired held voices");
+		expect((p.takeStarted() & 0b1100) == 0, "issue #5: retired voices leave no started bit after regrowth");
+		expect(p.apply(ev(0x90, 65, 100)) == 2 && p.gate(2), "issue #5: a fresh note-on gates a retired voice");
+	}
+	{
+		// Issue #5: changing the channel releases notes held on the previous channel.
+		rb::MidiPolyVoice p;
+		p.setVoices(4);
+		expect(p.apply(ev(0x90, 60, 100)) == 0 && p.gate(0), "issue #5: channel 0 note held on voice 1");
+		p.setChannel(1);
+		expect(!p.anyGate(), "issue #5: setChannel(1) releases the note held on channel 0");
+		expect(p.apply(ev(0x80, 60, 0)) == -1 && !p.anyGate(), "issue #5: a note-off on the old channel is ignored");
+		expect(p.apply(ev(0x91, 60, 100)) == 1 && p.gate(1), "issue #5: a fresh note-on on channel 1 gates");
+		p.setChannel(1);
+		expect(p.gate(1), "issue #5: setChannel to the same channel releases nothing");
+	}
+	{
+		// Issue #5: a shrink below the voices a pending sorted chord would take
+		// drops the pending starts, so flush() deals nothing and fires no RETRIG.
+		rb::MidiPolyVoice p;
+		p.setVoices(4);
+		p.mode = rb::MidiPolyVoice::LOW_HIGH;
+		p.apply(ev(0x90, 60, 100));
+		p.apply(ev(0x90, 64, 100));
+		p.apply(ev(0x90, 67, 100));
+		p.apply(ev(0x90, 72, 100));
+		expect(!p.anyGate(), "issue #5: LOW->HIGH note-ons are pending, nothing dealt before flush");
+		p.setVoices(2);
+		p.flush();
+		expect(!p.anyGate() && p.takeStarted() == 0, "issue #5: shrink below pending voices, flush leaves gates low and takeStarted() == 0");
+		p.apply(ev(0x90, 60, 100));
+		p.flush();
+		expect(p.gate(0) && p.voct(0) == v(60) && p.takeStarted() == 0b1, "issue #5: a fresh note-on still deals and retriggers after the shrink");
+	}
 	std::printf("\n%d/%d checks passed\n", checks - failures, checks);
 	return failures ? 1 : 0;
 }

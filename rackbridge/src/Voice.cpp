@@ -127,12 +127,12 @@ struct Voice : Module, Serviced {
 	}
 
 	void process(const ProcessArgs& args) override {
-		voice.channel = clamp(int(std::round(params[CHANNEL_PARAM].getValue())), 1, 16) - 1;
+		voice.setChannel(clamp(int(std::round(params[CHANNEL_PARAM].getValue())), 1, 16) - 1);
 		voice.bendRange = params[BEND_PARAM].getValue();
 		for (int i = 0; i < 4; ++i) voice.ccNum[i] = int(std::round(params[CC_PARAM + i].getValue()));
-		poly.channel = voice.channel;
+		poly.setChannel(voice.channel);
 		poly.bendRange = voice.bendRange;
-		poly.voices = polyphony;
+		poly.setVoices(polyphony);
 		for (int i = 0; i < 4; ++i) poly.ccNum[i] = voice.ccNum[i];
 
 		bool linked = false;
