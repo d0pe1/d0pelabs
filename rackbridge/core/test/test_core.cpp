@@ -600,12 +600,63 @@ bool runMidiVoice() {
 	expect(v.gate(), "velocity-0 note-on of a note not held leaves 72");
 	v.apply(ev(0xB2, 123, 0));
 	expect(!v.gate(), "all notes off");
+	// Issue #6 regression: legato return restores the held note's own velocity and poly
+	// pressure. Fresh voice: the one above still carries a pitch bend.
+	rb::MidiVoice w;
+	w.channel = 2;
+	expect(w.apply(ev(0x92, 60, 32)) && w.gate() && std::fabs(w.velocity() - 32 / 127.f * 10.f) < 1e-4f,
+	       "legato repro: C4 vel 32");
+	w.apply(ev(0xA2, 60, 20));
+	expect(std::fabs(w.aftertouch() - 20 / 127.f * 10.f) < 1e-4f, "legato repro: C4 poly 20");
+	expect(w.apply(ev(0x92, 64, 112)) && std::fabs(w.voct() - 4 / 12.f) < 1e-6f &&
+	           std::fabs(w.velocity() - 112 / 127.f * 10.f) < 1e-4f,
+	       "legato repro: E4 vel 112 takes over");
+	w.apply(ev(0xA2, 64, 100));
+	expect(std::fabs(w.aftertouch() - 100 / 127.f * 10.f) < 1e-4f, "legato repro: E4 poly 100");
+	expect(!w.apply(ev(0x82, 64, 0)) && w.gate() && std::fabs(w.voct()) < 1e-6f &&
+	           std::fabs(w.velocity() - 32 / 127.f * 10.f) < 1e-4f &&
+	           std::fabs(w.aftertouch() - 20 / 127.f * 10.f) < 1e-4f,
+	       "legato return: no retrigger, gate, V/OCT 0, C4 vel and poly restored");
+	// Poly pressure for a held background note is stored and applies on the legato return;
+	// the sounding note's own poly pressure stays live meanwhile.
+	rb::MidiVoice u;
+	u.channel = 2;
+	u.apply(ev(0x92, 60, 32));
+	u.apply(ev(0xA2, 60, 20));
+	u.apply(ev(0x92, 64, 112));
+	u.apply(ev(0xA2, 64, 100));
+	expect(std::fabs(u.aftertouch() - 100 / 127.f * 10.f) < 1e-4f, "background poly: E4 poly 100 live");
+	u.apply(ev(0xA2, 60, 90));  // C4 is held but not sounding
+	expect(std::fabs(u.aftertouch() - 100 / 127.f * 10.f) < 1e-4f &&
+	           std::fabs(u.velocity() - 112 / 127.f * 10.f) < 1e-4f,
+	       "background poly: C4 change leaves E4 vel/AT alone");
+	expect(!u.apply(ev(0x82, 64, 0)) && u.gate() && std::fabs(u.voct()) < 1e-6f &&
+	           std::fabs(u.velocity() - 32 / 127.f * 10.f) < 1e-4f &&
+	           std::fabs(u.aftertouch() - 90 / 127.f * 10.f) < 1e-4f,
+	       "background poly: restored C4 keeps its updated poly 90");
+	// Channel pressure still applies across a legato return: aftertouch follows
+	// max(channel pressure, restored poly pressure).
+	u.apply(ev(0xD2, 50, 0));
+	expect(std::fabs(u.aftertouch() - 90 / 127.f * 10.f) < 1e-4f, "channel pressure 50 below restored poly 90");
+	u.apply(ev(0xD2, 110, 0));
+	expect(std::fabs(u.aftertouch() - 110 / 127.f * 10.f) < 1e-4f, "channel pressure 110 above restored poly 90");
+	// Releasing a background note leaves the sounding note's velocity and AT intact.
+	rb::MidiVoice z;
+	z.channel = 2;
+	z.apply(ev(0x92, 60, 32));
+	z.apply(ev(0xA2, 60, 20));
+	z.apply(ev(0x92, 64, 112));
+	z.apply(ev(0xA2, 64, 100));
+	expect(!z.apply(ev(0x82, 60, 0)) && z.gate() && std::fabs(z.voct() - 4 / 12.f) < 1e-6f &&
+	           std::fabs(z.velocity() - 112 / 127.f * 10.f) < 1e-4f &&
+	           std::fabs(z.aftertouch() - 100 / 127.f * 10.f) < 1e-4f,
+	       "background note-off leaves E4 vel/AT intact");
 	// Holding by song position vs the Link beat (phase within a 4-beat bar, 120 BPM).
 	expect(std::fabs(rb::midiHoldBeats(9.05, 1.0, 4, 120) - 0.05) < 1e-9, "event 0.05 beat ahead (song pos 9.05 vs Link 1.0): hold 0.05");
 	expect(rb::midiHoldBeats(8.95, 1.0, 4, 120) == 0, "event behind the Link beat: fire now");
 	expect(rb::midiHoldBeats(10.0, 1.0, 4, 120) == 0, "a whole beat (0.5 s) ahead is implausible: fire now");
 	expect(std::fabs(rb::midiHoldBeats(4.02, 3.98, 4, 120) - 0.04) < 1e-9, "across the bar line: hold 0.04");
-	std::printf("%-4s %-31s legato, bend, CC, pressure, all-notes-off\n", ok ? "ok" : "FAIL", "midi voice");
+	std::printf("%-4s %-31s legato restore, bend, CC, pressure, all-notes-off\n", ok ? "ok" : "FAIL", "midi voice");
 	return ok;
 }
 
