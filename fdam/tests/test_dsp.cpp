@@ -910,6 +910,90 @@ static void sequencer() {
 		// 4 hits planned 200 apart, but the run ends 100 samples later: only the first.
 		check(hits.size() == 2 && hits[1] == 1600, "ratchets stop when the step ends", double(hits.size()), 2);
 	}
+
+	{  // Issue #4, verbatim: RUN stopped while the clock keeps running.
+		// length 1, ratchet 4, clock every 4800 samples, running false for
+		// n in [9600, 24000), 33600 samples total.
+		Sequencer q;
+		q.length = 1;
+		q.steps[0].ratchet = 4;
+		std::vector<long> hits;
+		long periodAfterResume = -1;
+		q.reset();
+		for (long n = 0; n < 33600; n++) {
+			if (q.process(n % 4800 == 0, false, n < 9600 || n >= 24000, 0).trigger)
+				hits.push_back(n);
+			if (n == 24000) periodAfterResume = q.clockPeriod();
+		}
+		// t=0: no period yet, 1 hit; t=4800: 4 hits 1200 apart.
+		// [9600, 24000): stopped, no hits. The first resumed step at t=24000
+		// must use the measured 4800 period, not the 19200-sample pause, and
+		// the following step recovers: 4 hits 1200 apart each.
+		const long expected[] = {0, 4800, 6000, 7200, 8400,
+		                         24000, 25200, 26400, 27600,
+		                         28800, 30000, 31200, 32400};
+		bool ok = hits.size() == sizeof expected / sizeof *expected;
+		for (size_t i = 0; i < sizeof expected / sizeof *expected && ok; i++)
+			ok = hits[i] == expected[i];
+		check(ok, "issue #4: first resumed step fires 4 ratchets at the measured period", double(hits.size()),
+		      double(sizeof expected / sizeof *expected));
+		check(periodAfterResume == 4800, "issue #4: clockPeriod() after the first resumed edge", double(periodAfterResume),
+		      4800.0);
+	}
+	{  // Stopping cancels outstanding repeats, and the resumed step is spaced
+		// by the period measured before the stop (ratchet 4 at a 600 clock).
+		Sequencer q;
+		q.length = 1;
+		q.steps[0].ratchet = 4;
+		std::vector<long> hits;
+		q.reset();
+		// t=0: no period yet, 1 hit. t=600: 4 hits planned 150 apart; stop at
+		// t=700, before the second repeat at t=750, so no further hits, and
+		// stay stopped through the t=1200 clock. Resume at t=1800: the
+		// resumed step must fire 4 hits 150 apart, from the period measured
+		// before the stop, not the 1200-sample gap since the last running edge.
+		for (long n = 0; n < 2400; n++) {
+			if (q.process(n % 600 == 0, false, n < 700 || n >= 1800, 0).trigger)
+				hits.push_back(n);
+		}
+		const long expected[] = {0, 600, 1800, 1950, 2100, 2250};
+		bool ok = hits.size() == sizeof expected / sizeof *expected;
+		for (size_t i = 0; i < sizeof expected / sizeof *expected && ok; i++)
+			ok = hits[i] == expected[i];
+		check(ok, "stopping cancels outstanding repeats, resumed step spaced 150", double(hits.size()),
+		      double(sizeof expected / sizeof *expected));
+	}
+	{  // The clock itself stops: a gap longer than twice the period is a pause,
+		// not a new tempo. The first edge back keeps the 600-sample period, so
+		// its ratchets use 600/4 = 150 spacing; the next edge re-measures 600.
+		Sequencer q;
+		q.length = 1;
+		q.steps[0].ratchet = 4;
+		std::vector<long> hits;
+		long periodAfterGap = -1, periodNextEdge = -1;
+		q.reset();
+		// Clock at 0 and 600 (period 600 measured). No edges for 2400 samples;
+		// the next edge is at 3000, then again 600 later at 3600.
+		for (long n = 0; n < 4200; n++) {
+			if (q.process(n == 0 || n == 600 || n == 3000 || n == 3600, false, true, 0).trigger)
+				hits.push_back(n);
+			if (n == 3000) periodAfterGap = q.clockPeriod();
+			if (n == 3600) periodNextEdge = q.clockPeriod();
+		}
+		// t=0: 1 hit (no period). t=600: 4 hits 150 apart. t=3000: 4 hits 150
+		// apart (kept period). t=3600: 4 hits 150 apart.
+		const long expected[] = {0, 600, 750, 900, 1050,
+		                         3000, 3150, 3300, 3450,
+		                         3600, 3750, 3900, 4050};
+		bool ok = hits.size() == sizeof expected / sizeof *expected;
+		for (size_t i = 0; i < sizeof expected / sizeof *expected && ok; i++)
+			ok = hits[i] == expected[i];
+		check(ok, "clock pause: resumed step keeps the 600-sample period, 150 apart", double(hits.size()),
+		      double(sizeof expected / sizeof *expected));
+		check(periodAfterGap == 600, "clock pause: first edge back does not measure across the pause",
+		      double(periodAfterGap), 600.0);
+		check(periodNextEdge == 600, "clock pause: next edge re-measures the period", double(periodNextEdge), 600.0);
+	}
 }
 
 static void benchmark() {
