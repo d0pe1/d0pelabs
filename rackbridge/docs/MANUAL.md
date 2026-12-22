@@ -229,6 +229,8 @@ voice, as in VCV's MIDI-CV:
 | **High → low** | the same from the top: voice 1 the highest note |
 | **MPE** | MIDI channel n plays voice n, with its own pitch bend (PB becomes poly too) and pressure; the CHANNEL knob is ignored |
 
+![VOICE at 16 voices: two poly scopes show the sixteen gates and the sixteen pitches of a chord sequence](img/voice-poly.png)
+
 The same note played again restarts the voice that holds it; with every voice busy the
 oldest note is stolen; the sustain pedal (CC 64) holds released notes. The panel shows
 `CH 1 ×4` (or `MPE 4`). The setting is saved with the patch.
