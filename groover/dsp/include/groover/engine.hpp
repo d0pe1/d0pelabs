@@ -13,8 +13,10 @@
 // firing); the next pulse resumes from the next unplayed step, skipping
 // by nominal time the steps that fell in the gap instead of catching up.
 //
-// The profile cache is built only in setGroove(); process() does no
-// allocation, I/O, locks or unbounded loops.
+// The profile cache is built only by makeProfile() (setGroove() calls it);
+// process() does no allocation, I/O, locks or unbounded loops. A host that
+// must not allocate on its audio thread builds a GrooveProfile elsewhere and
+// hands it in with setProfile(), which only swaps vectors.
 #ifndef GROOVER_ENGINE_HPP
 #define GROOVER_ENGINE_HPP
 
@@ -40,6 +42,28 @@ struct EngineOutput {
     bool waiting = false;    // true until the first clock pulse has anchored the grid
 };
 
+// A groove prepared for the engine: its grid sampled into slots plus the
+// amounts it carries. Built by makeProfile() (allocates), adopted by
+// Engine::setProfile() (does not).
+struct GrooveProfile {
+    std::vector<Slot> slots;
+    double baseBeats = 0.0;
+    double loopLengthBeats = 0.0;
+    double timing = 0.0, random = 0.0, velocity = 0.0, quantize = 0.0;
+};
+
+inline GrooveProfile makeProfile(const Groove& g) {
+    GrooveProfile p;
+    p.slots = profile(g);
+    p.baseBeats = gridBeats(g.grid);
+    p.loopLengthBeats = g.loopEnd - g.loopStart;
+    p.timing = g.timing;
+    p.random = g.random;
+    p.velocity = g.velocity;
+    p.quantize = g.quantize;
+    return p;
+}
+
 class Engine {
 public:
     void setSampleRate(double fs) {
@@ -57,29 +81,65 @@ public:
         sampleRate = fs;
     }
 
-    void setPpqn(int ppqn) { this->ppqn = std::max(1, ppqn); }
+    // A change while the clock runs keeps the beat position reached so far
+    // and counts pulses at the new rate from there. (Fix, adapter stage:
+    // pulseY() used to be re-read at the new rate from pulse 0, so the beat
+    // jumped; going to fewer PPQN burst out the steps it jumped over.)
+    void setPpqn(int newPpqn) {
+        newPpqn = std::max(1, newPpqn);
+        if (newPpqn == ppqn) return;
+        const double here = pulseY(pulse);
+        ppqn = newPpqn;
+        pulseY0 = here - double(pulse) / double(ppqn);
+        yNow = std::min(yNow, pulseY(pulse + 1));
+    }
 
+    // A change while the clock runs keeps the pending step's place in time:
+    // the next step is the first of the new length at or after it. (Fix,
+    // adapter stage: the step index used to be kept, so a shorter step put
+    // the pending step in the past and the steps in between burst out.)
     void setStepQuarters(double q) {
         if (q > 0.0) {
+            if (q != stepQuarters && nextStep > 0) {
+                const double pending = double(nextStep) * stepQuarters;
+                nextStep = static_cast<int64_t>(std::ceil(pending / q - 1e-9));
+            }
             stepQuarters = q;
             nextTimeValid = false;
         }
     }
 
     void setGroove(const Groove& g) {
-        slots = profile(g);
-        baseBeats = gridBeats(g.grid);
-        loopLengthBeats = g.loopEnd - g.loopStart;
-        timingAmount = g.timing;
-        randomAmount = g.random;
-        velocityAmount = g.velocity;
+        GrooveProfile p = makeProfile(g);
+        setProfile(p);
+    }
+
+    // Adopts a profile built by makeProfile() without allocating: the
+    // engine's previous slots are swapped into `p`, for the caller to free
+    // off the audio thread. The profile's amounts become the engine's.
+    void setProfile(GrooveProfile& p) {
+        slots.swap(p.slots);
+        baseBeats = p.baseBeats;
+        loopLengthBeats = p.loopLengthBeats;
+        timingAmount = p.timing;
+        randomAmount = p.random;
+        velocityAmount = p.velocity;
         // Quantize is read and kept, but deliberately never applied anywhere
         // in the timing, shifting, or accent logic: Quantize pulls off-grid
         // notes onto the Base grid before the groove applies, and steps
         // made from a clock are on the grid already, so it changes nothing
         // here.
-        quantizeAmount = g.quantize;
+        quantizeAmount = p.quantize;
         nextTimeValid = false;
+    }
+
+    // Timing, Random and Velocity amounts in percent, replacing the ones the
+    // groove carried (a host's knobs). Only steps not yet played move.
+    void setAmounts(double timing, double random, double velocity) {
+        if (timing != timingAmount || random != randomAmount) nextTimeValid = false;
+        timingAmount = timing;
+        randomAmount = random;
+        velocityAmount = velocity;
     }
 
     void setSeed(uint32_t seed) {

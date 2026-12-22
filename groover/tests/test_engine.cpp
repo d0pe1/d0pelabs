@@ -994,6 +994,190 @@ void testQuantizeIgnored() {
           earlyQ0.accents);
 }
 
+// ---- Settings changed while the clock runs (the Rack adapter does this
+// whenever a knob or switch moves) ----
+
+// Like runEngine, but calls `hook` once, just before processing sample
+// `hookAt`.
+template <class F>
+RunResult runWithHook(groover::Engine& eng, const std::vector<int64_t>& pulses,
+                      int64_t totalSamples, int64_t hookAt, F hook) {
+    RunResult r;
+    std::size_t pi = 0;
+    for (int64_t n = 0; n < totalSamples; ++n) {
+        if (n == hookAt) hook();
+        groover::EngineInput in;
+        if (pi < pulses.size() && pulses[pi] == n) {
+            in.clock = true;
+            ++pi;
+        }
+        groover::EngineOutput o = eng.process(in);
+        if (o.trigger) {
+            r.fires.push_back(n);
+            r.accents.push_back(o.accent);
+        }
+        r.out.push_back(o);
+    }
+    return r;
+}
+
+std::vector<int64_t> firesFrom(const RunResult& r, int64_t from) {
+    std::vector<int64_t> v;
+    for (int64_t f : r.fires)
+        if (f >= from) v.push_back(f);
+    return v;
+}
+
+// Step length changed mid-run. Spec: the step that was pending keeps its
+// place in time (or the first grid point of the new length after it), and
+// steps then follow at the new length; nothing already played is replayed and
+// no burst of catch-up triggers appears. 48 kHz, 24 PPQN, 1000-sample pulses:
+// a quarter is 24000 samples. Steps 0.25 at 0, 6000, 12000 have fired when
+// the change comes at 13500; the pending step was beat 0.75 (sample 18000).
+void testStepLengthChangeMidRun() {
+    const std::vector<int64_t> pulses = pulsesEvery(1000, 60);
+    {   // finer: 1/16 -> 1/32. Next fires at 0.75, 0.875, 1.0 ... (every 3000).
+        groover::Engine eng = makeEngine(48000.0, 24, 0.25);
+        RunResult r = runWithHook(eng, pulses, 40000, 13500, [&] { eng.setStepQuarters(0.125); });
+        CHECK(firesFrom(r, 0) == std::vector<int64_t>({0, 6000, 12000, 18000, 21000, 24000, 27000, 30000,
+                                                      33000, 36000, 39000}));
+    }
+    {   // coarser: 1/16 -> 1/8. Beat 0.75 is not on the 1/8 grid: the next is 1.0 (24000), then 1.5.
+        groover::Engine eng = makeEngine(48000.0, 24, 0.25);
+        RunResult r = runWithHook(eng, pulses, 50000, 13500, [&] { eng.setStepQuarters(0.5); });
+        CHECK(firesFrom(r, 0) == std::vector<int64_t>({0, 6000, 12000, 24000, 36000, 48000}));
+    }
+    {   // to triplets: 1/16 -> 1/8T (1/3 beat). Next grid point at or after 0.75 is 1.0.
+        groover::Engine eng = makeEngine(48000.0, 24, 0.25);
+        RunResult r = runWithHook(eng, pulses, 50000, 13500, [&] { eng.setStepQuarters(1.0 / 3.0); });
+        CHECK(firesFrom(r, 0) == std::vector<int64_t>({0, 6000, 12000, 24000, 32000, 40000, 48000}));
+    }
+}
+
+// PPQN changed mid-run. Spec: the beat position reached so far is kept, and
+// beat time advances at the new pulses-per-quarter from there; no step fires
+// twice and none burst. Pulses every 1000 samples throughout; 24 -> 12 PPQN
+// at sample 13500 (after pulse 13, beat 13/24). From then on a quarter takes
+// 12 pulses = 12000 samples.
+void testPpqnChangeMidRun() {
+    const std::vector<int64_t> pulses = pulsesEvery(1000, 60);
+    groover::Engine eng = makeEngine(48000.0, 24, 0.25);
+    RunResult r = runWithHook(eng, pulses, 60000, 13500, [&] { eng.setPpqn(12); });
+    const std::vector<int64_t> after = firesFrom(r, 13500);
+    CHECK(firesFrom(r, 0).size() >= 3 && firesFrom(r, 0)[2] == 12000);
+    // Beat 0.75 is 0.75 - 13/24 = 0.2083 beats after pulse 13 = 2.5 pulses at 12 PPQN:
+    // half-way between the pulses at 15000 and 16000.
+    CHECK(!after.empty() && after[0] >= 15000 && after[0] <= 16000);
+    // Then one step every 3 pulses (0.25 * 12).
+    for (std::size_t i = 1; i < after.size(); ++i) CHECK(after[i] - after[i - 1] >= 2990 && after[i] - after[i - 1] <= 3010);
+    CHECK(after.size() >= 10);
+
+    // 24 -> 48: beat time slows; the pending step 0.75 is 0.2083 beats = 10 pulses after pulse 13.
+    groover::Engine eng2 = makeEngine(48000.0, 24, 0.25);
+    RunResult r2 = runWithHook(eng2, pulses, 60000, 13500, [&] { eng2.setPpqn(48); });
+    const std::vector<int64_t> after2 = firesFrom(r2, 13500);
+    CHECK(!after2.empty() && after2[0] == 23000);
+    CHECK(after2.size() >= 2 && after2[1] == 35000);
+}
+
+// Sample-rate change mid-run (Rack's engine switching 48 -> 96 kHz). The
+// clock keeps its physical tempo, so pulses arrive every 2000 samples of the
+// new rate. Spec: steps keep their beat positions; an early-shifted step that
+// needs prediction between pulses uses the rescaled period. Schedule: pulses
+// 0, 1000, 2000 at 48 kHz; the switch at sample 2500; pulse 3 is 500 old =
+// 1000 new samples later (3500), then every 2000.
+void testSampleRateChangeMidRun() {
+    std::vector<int64_t> pulses = {0, 1000, 2000};
+    for (int64_t n = 3500; n <= 3500 + 40 * 2000; n += 2000) pulses.push_back(n);
+    groover::Engine eng = makeEngine(48000.0, 24, 0.25);
+    eng.setGroove(earlyGroove(100.0, 0.0, 0.0));  // step 1 at 0.23, step 3 at 0.75
+    RunResult r = runWithHook(eng, pulses, 60000, 2500, [&] { eng.setSampleRate(96000.0); });
+    expectFires(r, pulses, 24, 48000.0, {0.0, 0.23, 0.5, 0.75, 1.0, 1.23});
+    // Hand-computed: step 1 at 0.23 = pulse 5 (7500) + 0.52 pulse; the 0.5-sample look-ahead
+    // makes it 7500 + 1040.
+    CHECK(r.fires.size() >= 2 && r.fires[1] == 8540);
+    CHECK(strictlyIncreasing(r.fires));
+}
+
+// setAmounts: the knob amounts replace the groove file's. Spec: amounts set
+// this way give exactly what a groove carrying the same amounts gives; 0 %
+// Timing is straight, and a change mid-run moves only steps not yet played.
+void testSetAmounts() {
+    const std::vector<int64_t> pulses = pulsesEvery(1000, 50);
+    for (double t : {0.0, 37.0, 100.0}) {
+        for (double v : {0.0, 100.0}) {
+            groover::Engine a = makeEngine(48000.0, 24, 0.25);
+            groover::Groove g = swingGroove(t, 0.0, v);
+            for (auto& note : g.notes) note.velocity = 64;
+            a.setGroove(g);
+            RunResult ra = runEngine(a, pulses, 49000);
+            groover::Engine b = makeEngine(48000.0, 24, 0.25);
+            groover::Groove g0 = swingGroove(5.0, 0.0, 5.0);  // amounts in the file differ
+            for (auto& note : g0.notes) note.velocity = 64;
+            b.setGroove(g0);
+            b.setAmounts(t, 0.0, v);
+            RunResult rb = runEngine(b, pulses, 49000);
+            CHECK(ra.fires == rb.fires);
+            CHECK(ra.accents == rb.accents);
+        }
+    }
+    // 0 % Timing with a groove is exactly the straight grid.
+    {
+        groover::Engine e = makeEngine(48000.0, 24, 0.25);
+        e.setGroove(swingGroove(100.0, 0.0, 0.0));
+        e.setAmounts(0.0, 0.0, 0.0);
+        RunResult r = runEngine(e, pulses, 49000);
+        CHECK(r.fires == std::vector<int64_t>({0, 6000, 12000, 18000, 24000, 30000, 36000, 42000, 48000}));
+        for (float acc : r.accents) CHECK(acc == 1.f);
+    }
+    // 100 % Timing: off-beats +0.02 beats = +480 samples.
+    {
+        groover::Engine e = makeEngine(48000.0, 24, 0.25);
+        e.setGroove(swingGroove(0.0, 0.0, 0.0));
+        e.setAmounts(100.0, 0.0, 0.0);
+        RunResult r = runEngine(e, pulses, 49000);
+        CHECK(r.fires == std::vector<int64_t>({0, 6480, 12000, 18480, 24000, 30480, 36000, 42480, 48000}));
+    }
+    // Mid-run: straight until 20000, then 100 %. Step 3 (18000) already played straight.
+    {
+        groover::Engine e = makeEngine(48000.0, 24, 0.25);
+        e.setGroove(swingGroove(0.0, 0.0, 0.0));
+        RunResult r = runWithHook(e, pulses, 49000, 20000, [&] { e.setAmounts(100.0, 0.0, 0.0); });
+        CHECK(r.fires == std::vector<int64_t>({0, 6000, 12000, 18000, 24000, 30480, 36000, 42480, 48000}));
+    }
+}
+
+// The off-audio-thread hand-over: makeProfile on one thread, setProfile on
+// the audio thread. Spec: identical output to setGroove, and setProfile hands
+// the engine's previous slots back in the profile it was given (so they are
+// freed by the caller, not in process()).
+void testProfileHandOver() {
+    const std::vector<int64_t> pulses = pulsesEvery(1000, 50);
+    groover::Engine a = makeEngine(48000.0, 24, 0.25);
+    a.setGroove(swingGroove(100.0, 0.0, 100.0));
+    RunResult ra = runEngine(a, pulses, 49000);
+
+    groover::Engine b = makeEngine(48000.0, 24, 0.25);
+    groover::GrooveProfile first = groover::makeProfile(earlyGroove(100.0, 0.0, 0.0));
+    b.setProfile(first);
+    CHECK(first.slots.empty());  // the engine had no slots before
+    groover::GrooveProfile p = groover::makeProfile(swingGroove(100.0, 0.0, 100.0));
+    CHECK(p.slots.size() == 8);  // grid 1/16 over 2 beats
+    b.setProfile(p);
+    CHECK(p.slots.size() == 4);  // earlyGroove's four slots came back
+    RunResult rb = runEngine(b, pulses, 49000);
+    CHECK(ra.fires == rb.fires);
+    CHECK(ra.accents == rb.accents);
+
+    // Clearing: an empty profile plays straight.
+    groover::GrooveProfile none;
+    groover::Engine c = makeEngine(48000.0, 24, 0.25);
+    c.setGroove(swingGroove(100.0, 0.0, 0.0));
+    c.setProfile(none);
+    RunResult rc = runEngine(c, pulses, 49000);
+    CHECK(rc.fires == std::vector<int64_t>({0, 6000, 12000, 18000, 24000, 30000, 36000, 42000, 48000}));
+}
+
 } // namespace
 
 int main() {
@@ -1023,6 +1207,11 @@ int main() {
     testParseAgrIntegration();
     testGateFraction();
     testQuantizeIgnored();
+    testStepLengthChangeMidRun();
+    testPpqnChangeMidRun();
+    testSampleRateChangeMidRun();
+    testSetAmounts();
+    testProfileHandOver();
 
     std::cout << g_passed << '/' << g_total << " checks passed\n";
     return g_passed == g_total ? 0 : 1;
