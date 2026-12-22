@@ -8,10 +8,12 @@ VCV Rack 2 modules by d0pe.labs, in one plugin (slug `d0pelabs`):
 | **MINOTAUR** | A dual-register generative instrument: two mutating gate+voltage sequencers with play and write heads, CORRUPT, chaining into shared memory; probability, ratchets, glide, conditions and locks per step; VA, FM, modal and wavetable sources, a wavefolder and a state-variable filter in three orders, analog character, MIDI input. | [minotaur/README.md](minotaur/README.md) |
 | **RACKTRAVOX** | A ten-band vocoder and filter bank: a program signal's ten envelopes play a carrier through ten movable filters, with SHIFT, two morphing routes, per-band control delays synced to a clock (TIME), sixteen captured envelope shapes (MEMORY), stereo placement and poly band buses. | [racktravox/README.md](racktravox/README.md) |
 | **MAMA64** | A monophonic bass synth and 64-step sequencer: one oscillator with saw and pulse, a ladder filter, accent and glide; four read positions (pitch, articulation, accent, colour) that can borrow from 64 patterns, step locks, swing, and PRINT 64, which keeps the last phrase you heard as an editable pattern. *New in 2.3.0.* | [mama64/README.md](mama64/README.md) |
+| **SUBMARINICON** | A dub chord instrument on a subharmonic architecture: two parents with integer-divided children, four clock dividers into two step lanes with ANY / ONE / ALL logic, six slots that each pick an engine, a chord and what strikes it, a centred bass, stereo stabs and a throwable ping-pong echo. *Unreleased.* | [submarinicon/README.md](submarinicon/README.md) |
 | **SEND, RECV, LINK, CLOCKS, VOICE** (rackbridge) | Audio, MIDI and Ableton Link clock between a standalone VCV Rack and a DAW, through shared memory; the DAW side is a VST3 plug-in (Windows), in the [release](https://github.com/d0pe1/d0pelabs/releases/latest) bundle. | [rackbridge/docs/MANUAL.md](rackbridge/docs/MANUAL.md) |
 
 MINOTAUR's sequencer starts from the published functional description of the Moog Labyrinth,
-RACKTRAVOX from that of the Moog Spectravox, MAMA64 from that of the Moog Mother-32. None is
+RACKTRAVOX from that of the Moog Spectravox, MAMA64 from that of the Moog Mother-32,
+SUBMARINICON from that of the Moog Subharmonicon. None is
 affiliated with or endorsed by Moog Music; no Moog code, firmware, circuits or artwork are used.
 
 ## Install

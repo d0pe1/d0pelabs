@@ -66,6 +66,19 @@
       "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/mama64/README.md"
     },
     {
+      "slug": "SUBMARINICON",
+      "name": "SUBMARINICON",
+      "description": "Subharmonic dub chord instrument: two parents with integer-divided children, four clock dividers into two step lanes with ANY/ONE/ALL logic, six slots that each choose an engine, a chord and its articulation, a centred bass, stereo stabs and a throwable echo",
+      "tags": [
+        "Synth voice",
+        "Oscillator",
+        "Sequencer",
+        "Clock modulator",
+        "Delay"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/submarinicon/README.md"
+    },
+    {
       "slug": "Send",
       "name": "SEND",
       "description": "Sends up to 16 channels to a DAW on the same computer (rackbridge Receive plug-in) through shared memory",

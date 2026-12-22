@@ -1,7 +1,14 @@
 # Changelog
 
 Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG.md`,
-`minotaur/CHANGELOG.md`, `racktravox/CHANGELOG.md`, `mama64/CHANGELOG.md`, `rackbridge/CHANGELOG.md`.
+`minotaur/CHANGELOG.md`, `racktravox/CHANGELOG.md`, `mama64/CHANGELOG.md`, `submarinicon/CHANGELOG.md`,
+`rackbridge/CHANGELOG.md`.
+
+## Unreleased
+
+- New module **SUBMARINICON**: a dub chord instrument on a subharmonic architecture, two
+  parents and their integer children, four rhythms, six slots with chords, a dub echo with
+  THROW ([submarinicon/README.md](submarinicon/README.md)).
 
 ## 2.3.0 (2026-12-22)
 

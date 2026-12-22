@@ -578,8 +578,8 @@ struct Instrument {
 		o.vcaEg = float(8.0 * aEg);
 		const double cutHz = cutBaseHz *
 		                     std::exp2(std::clamp(double(in.cutoff), -5.0, 5.0) + 5.0 * std::clamp(double(p.vcfDepth), -1.0, 1.0) * fEg);
-		float classicOs[kOs];
-		float rawOs[kSlots][kOs];
+		float classicOs[4] = {};  // sized for fdam::Decimator's 4x path
+		float rawOs[kSlots][4] = {};
 		double levelNow[kSlots];
 		for (int s = 0; s < kSlots; ++s) levelNow[s] = slot[s].level.process(std::clamp(double(p.slot[s].level), 0.0, 1.0), fs);
 		for (int k = 0; k < kOs; ++k) {
