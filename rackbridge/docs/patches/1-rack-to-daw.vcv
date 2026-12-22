@@ -1,0 +1,15 @@
+{
+  "version": "2.6.6",
+  "zoom": 2.0,
+  "gridOffset": [-0.3, -0.08],
+  "modules": [
+    {"id": 1, "plugin": "Fundamental", "model": "VCO", "version": "2.6.4", "pos": [0, 0]},
+    {"id": 2, "plugin": "Fundamental", "model": "VCF", "version": "2.6.4", "pos": [9, 0]},
+    {"id": 3, "plugin": "d0pelabs", "model": "Send", "version": "2.1.1", "pos": [16, 0]}
+  ],
+  "cables": [
+    {"id": 1, "outputModuleId": 1, "outputId": 2, "inputModuleId": 2, "inputId": 3, "color": "#ffb437"},
+    {"id": 2, "outputModuleId": 2, "outputId": 0, "inputModuleId": 3, "inputId": 0, "color": "#f3374b"},
+    {"id": 3, "outputModuleId": 2, "outputId": 0, "inputModuleId": 3, "inputId": 1, "color": "#f3374b"}
+  ]
+}

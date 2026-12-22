@@ -71,49 +71,102 @@ The DAW side works in stereo **pairs**: pair 1/2, 3/4 … 15/16 of a bus.
 
 ## Recipes
 
+The whole picture: each Rack module has a partner in the DAW, and a partner pair
+meets on the same bus number (MIDI: the same channel). LINK needs no plug-in.
+
+```mermaid
+flowchart LR
+  subgraph Rack["VCV Rack"]
+    SEND
+    RECV
+    VOICE
+    LINK
+  end
+  subgraph DAW["DAW (Ableton Live, FL Studio ...)"]
+    RX["rackbridge Receive"]
+    TX["rackbridge Send"]
+    MIDI["rackbridge MIDI"]
+    LL["Link button (Live)"]
+  end
+  SEND -- "audio · bus 1-16" --> RX
+  TX -- "audio · bus 1-16" --> RECV
+  MIDI -- "MIDI · channel 1-16" --> VOICE
+  LINK <-.->|"tempo, beat, start/stop · network"| LL
+```
+
+Every recipe below has its Rack patch in [`patches/`](patches/) (they use VCV's free
+Fundamental modules besides rackbridge's): open it with File → Open in Rack.
+
 ### Rack into the DAW
 
-1. In Rack: patch your mix into **SEND**, bus 1, inputs 1 and 2. The OK light turns on.
-2. In the DAW: put **rackbridge Receive** on an audio track, Bus 1, Pair 1/2.
-3. Play. Receive's **Status** shows `ok`, and SEND's LISTEN light turns on.
+| In Rack: [`1-rack-to-daw.vcv`](patches/1-rack-to-daw.vcv) | In the DAW: rackbridge Receive |
+| --- | --- |
+| ![A VCO through a VCF into SEND inputs 1 and 2](img/patch-1-rack-to-daw.png) | ![rackbridge Receive on bus 01, pair 1/2](img/editor-receive.png) |
 
-For stems, patch more SEND inputs (3/4, 5/6 …) and add one Receive per pair, each on
-its own track, so you can process and record them separately.
+1. In Rack: patch your sound into **SEND**, inputs **1** and **2** (left and right).
+   SEND starts on bus 1: its display says `tolive01`, and the green **OK** light means
+   it is writing.
+2. In the DAW: put **rackbridge Receive** on an audio track and set **Bus** to the
+   same number as SEND's BUS knob (bus 01), **Pair** to the inputs you used (1/2).
+3. Receive's **Status** turns `ok`, and SEND's yellow **LISTEN** light shows that
+   something in the DAW is playing its bus.
+
+What matches: SEND's BUS knob ↔ Receive's **Bus**; SEND's inputs 1+2 ↔ **Pair 1/2**
+(3+4 ↔ 3/4, and so on). For stems, patch more SEND inputs and add one Receive per
+pair, each on its own track, so you can process and record them separately.
 
 ### The DAW into Rack
 
-1. In the DAW: put **rackbridge Send** on the track you want in Rack (as the last
-   device), Bus 1, Pair 1/2. **Thru** On keeps the track audible in the DAW too.
-2. In Rack: add **RECV** on bus 1. Outputs 1 and 2 carry the track.
+| In Rack: [`2-daw-to-rack.vcv`](patches/2-daw-to-rack.vcv) | In the DAW: rackbridge Send |
+| --- | --- |
+| ![RECV outputs 1 and 2 into a VCF and a scope](img/patch-2-daw-to-rack.png) | ![rackbridge Send on bus 01, pair 1/2](img/editor-send.png) |
 
-Any number of Sends can share one bus, one pair each; they stay sample-aligned with
-each other.
+1. In the DAW: put **rackbridge Send** last on the track you want in Rack: **Bus**
+   01, **Pair** 1/2. **Thru** On keeps the track audible in the DAW too.
+2. In Rack: add **RECV** with its BUS knob on the same number. Outputs **1** and
+   **2** carry the track (here into a filter and a scope).
+
+Until a Send writes the bus, RECV's display says `no sender` and its lights are dark,
+as in the picture. Once audio flows, **ALIVE** and **LOCK** light up and the display
+shows the channels, the latency and the drift. Any number of Sends can share one bus,
+one pair each; they stay sample-aligned with each other.
+
+### MIDI from the DAW into Rack
+
+| In Rack: [`3-midi-to-rack.vcv`](patches/3-midi-to-rack.vcv) | In the DAW: rackbridge MIDI |
+| --- | --- |
+| ![VOICE on channel 1 playing a VCO, ADSR and VCA, back out through SEND](img/patch-3-midi-to-rack.png) | ![rackbridge MIDI](img/editor-midi.png) |
+
+1. In the DAW: put **rackbridge MIDI** (an instrument) on a MIDI track of its own.
+2. Route your MIDI tracks into it, each on its own channel. In Live: on the track
+   that plays the notes, set **MIDI To** → the rackbridge MIDI track, and below it
+   the channel (1-rackbridge MIDI, 2-rackbridge MIDI ...).
+3. In Rack: add one **VOICE** per channel and set its **CHANNEL** knob (the display
+   shows `CH 1`). Patch **V/OCT** into an oscillator and **GATE** into an envelope.
+
+In the picture VOICE plays a VCO through an envelope and a VCA, and SEND brings the
+sound back into the DAW (recipe 1), the usual round trip. Notes arrive on the exact
+sample the DAW scheduled them, not through the DAW's external MIDI path, which jitters
+by around a millisecond. With LINK in the patch and the transport running, VOICE
+also lines notes up with Live's audible grid (see [Timing](#levels-latency-and-timing)).
 
 ### Rack in time with Live (Ableton Link)
 
-1. In Live: turn on **Link** (and **Start Stop Sync** if Rack should follow Live's
-   play and stop).
-2. In Rack: add **LINK**. Its PEERS light turns on when it finds Live. Switch
-   **SYNC** on to follow start/stop.
-3. Patch **CLOCK** (and **RESET** for bar starts) into your sequencers. For other
-   rates, snap **CLOCKS** to LINK's right side.
+In Rack: [`4-link-clock.vcv`](patches/4-link-clock.vcv)
+
+![LINK's CLOCK, RESET and RUN into FDAM, with CLOCKS next to LINK](img/patch-4-link-clock.png)
+
+1. In Live: switch on **Link** (top left, next to the tempo). Switch on **Start
+   Stop Sync** in Live's Link settings if Rack should follow Live's play and stop.
+2. In Rack: add **LINK**. The display shows Live's tempo and `peers 1` once it has
+   found Live. Switch **START/STOP** on to follow Live's play and stop.
+3. Patch **CLOCK** (and **RESET** for bar starts, **RUN** for play/stop) into your
+   sequencer, here FDAM's CLOCK, RESET and RUN inputs. For other rates, place
+   **CLOCKS** right of LINK: eight more clock outputs, each with its own rate.
 4. Leave **AUTO** on and also send Rack's audio to Live (recipe 1) with a Receive
    playing it while the transport runs. LINK then learns how late Rack is heard in
    Live and moves its clock earlier by exactly that, so Rack's beat lands on Live's
    grid. Without a Receive, set **OFFSET** by hand (your output latency).
-
-### MIDI from the DAW into Rack
-
-1. In the DAW: put **rackbridge MIDI** (an instrument) on a MIDI track.
-2. Route your MIDI tracks into it, each on its own channel (in Live: MIDI To →
-   the rackbridge MIDI track, channel n).
-3. In Rack: add one **VOICE** per channel and set its CHANNEL. Patch V/OCT, GATE and
-   VEL into a voice.
-
-Notes arrive on the exact sample the DAW scheduled them, not through the DAW's
-external MIDI path, which jitters by around a millisecond. With LINK in the patch
-and the transport running, VOICE also lines notes up with Live's audible grid (see
-[Timing](#levels-latency-and-timing)).
 
 ---
 
@@ -170,7 +223,7 @@ The right-click menu shows how early or late notes arrive against LINK's beat.
 | Control | What it does |
 | --- | --- |
 | **LINK** | Joins the Link session (on by default). |
-| **SYNC** | Follow the session's start/stop (Live: Start Stop Sync). Off = always running. |
+| **START/STOP** | Follow the session's start/stop (Live: Start Stop Sync). Off = always running. |
 | **PPQN** | CLOCK resolution: 1, 2, 4, 8, 12, 16, 24 or 48 pulses per beat. |
 | **QUANTUM** 1-16 | Beats per bar; sets where RESET and the bar ramp fall. |
 | **OFFSET** ±50 ms | Moves all outputs earlier (positive) by hand: your output latency. Added to the auto offset. |
@@ -252,7 +305,34 @@ the exact sample it happens on. It makes no sound itself.
 
 ### rackbridge I/O (instrument): many routes in one plug-in
 
-For bigger setups: four buses each way in one plug-in.
+For bigger setups: four buses each way in one plug-in, instead of a Receive or Send on
+every track. Put it on one MIDI track; the other tracks then route audio **into** it
+and take audio **out of** it with their ordinary track routing.
+
+![rackbridge I/O](img/editor-io.png)
+
+The letters A-D are the plug-in's four buses each way, counted from the bus chosen in
+**To Rack** / **From Rack**. With both set to "A = bus 01" (as above):
+
+```mermaid
+flowchart LR
+  subgraph DAW
+    T1["Track 'Bass'<br/>Audio To: rackbridge I/O<br/>to Rack A 1/2"]
+    IO["rackbridge I/O<br/>To Rack: A = bus 01<br/>From Rack: A = bus 01"]
+    T2["Track 'Rack drums'<br/>Audio From: rackbridge I/O<br/>from Rack B 3/4"]
+  end
+  subgraph Rack["VCV Rack"]
+    R1["RECV on bus 1<br/>outputs 1 and 2"]
+    S2["SEND on bus 2<br/>inputs 3 and 4"]
+  end
+  T1 --> IO
+  IO -- "A = bus 1" --> R1
+  S2 -- "B = bus 2" --> IO
+  IO --> T2
+```
+
+So "to Rack C 5/6" is RECV on bus 3, outputs 5 and 6; "from Rack D 1/2" is SEND on
+bus 4, inputs 1 and 2. Set To Rack to "A = bus 05" and the same names reach buses 5-8.
 
 - **Inputs** "to Rack A 1/2" … "to Rack D 15/16" (32 stereo pairs) appear as routing
   targets for other tracks, including CV outputs of devices like Live's CV Tools. All

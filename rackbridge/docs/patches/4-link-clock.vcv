@@ -1,0 +1,15 @@
+{
+  "version": "2.6.6",
+  "zoom": 1.5,
+  "gridOffset": [-0.3, -0.08],
+  "modules": [
+    {"id": 1, "plugin": "d0pelabs", "model": "Link", "version": "2.1.1", "pos": [0, 0]},
+    {"id": 2, "plugin": "d0pelabs", "model": "Clocks", "version": "2.1.1", "pos": [10, 0]},
+    {"id": 3, "plugin": "d0pelabs", "model": "FDAM", "version": "2.1.1", "pos": [16, 0]}
+  ],
+  "cables": [
+    {"id": 1, "outputModuleId": 1, "outputId": 0, "inputModuleId": 3, "inputId": 13, "color": "#00b56e"},
+    {"id": 2, "outputModuleId": 1, "outputId": 1, "inputModuleId": 3, "inputId": 14, "color": "#ffb437"},
+    {"id": 3, "outputModuleId": 1, "outputId": 2, "inputModuleId": 3, "inputId": 15, "color": "#f3374b"}
+  ]
+}

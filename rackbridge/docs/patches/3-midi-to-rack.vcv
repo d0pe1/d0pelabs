@@ -1,0 +1,20 @@
+{
+  "version": "2.6.6",
+  "zoom": 2.0,
+  "gridOffset": [-0.3, -0.08],
+  "modules": [
+    {"id": 1, "plugin": "d0pelabs", "model": "Voice", "version": "2.1.1", "pos": [0, 0]},
+    {"id": 2, "plugin": "Fundamental", "model": "VCO", "version": "2.6.4", "pos": [8, 0]},
+    {"id": 3, "plugin": "Fundamental", "model": "ADSR", "version": "2.6.4", "pos": [17, 0]},
+    {"id": 4, "plugin": "Fundamental", "model": "VCA-1", "version": "2.6.4", "pos": [26, 0]},
+    {"id": 5, "plugin": "d0pelabs", "model": "Send", "version": "2.1.1", "pos": [29, 0]}
+  ],
+  "cables": [
+    {"id": 1, "outputModuleId": 1, "outputId": 0, "inputModuleId": 2, "inputId": 0, "color": "#00b56e"},
+    {"id": 2, "outputModuleId": 1, "outputId": 1, "inputModuleId": 3, "inputId": 4, "color": "#8b4ade"},
+    {"id": 3, "outputModuleId": 3, "outputId": 0, "inputModuleId": 4, "inputId": 0, "color": "#8b4ade"},
+    {"id": 4, "outputModuleId": 2, "outputId": 2, "inputModuleId": 4, "inputId": 1, "color": "#ffb437"},
+    {"id": 5, "outputModuleId": 4, "outputId": 0, "inputModuleId": 5, "inputId": 0, "color": "#f3374b"},
+    {"id": 6, "outputModuleId": 4, "outputId": 0, "inputModuleId": 5, "inputId": 1, "color": "#f3374b"}
+  ]
+}
