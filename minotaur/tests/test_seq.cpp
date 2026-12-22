@@ -558,6 +558,79 @@ static void testClock() {
 		check(ticks == expect, "CLK-004 random tempo changes every 37 ms: steps = whole periods elapsed", ticks, expect);
 		check(minGap >= int(48000 / 41.0) - 1, "CLK-004 no double step at a tempo change", minGap, 48000 / 41.0);
 	}
+	// Ratcheted steps 1-2 on SEQ1 (Minotaur16), SEQ2 silent: the shared setup for
+	// CLK-005/CLK-006. Stopping mid-step must cancel the pending repeats and keep
+	// the stopped time out of the next interval (issue #3).
+	auto ratchetSetup = [](SeqEngine& e) {
+		e.seq.setMode(SeqMode::Minotaur16);
+		for (int i = 0; i < 2; i++) {
+			Step& st = e.seq.s.banks[0].steps[i];
+			st.gate = true;
+			st.cv = 0.f;
+			st.prob = 100;
+			st.ratchet = 4;
+			st.glide = false;
+		}
+		e.seq.setRunning(true);
+	};
+	{ // CLK-005: MIDI Stop / Continue mid-step (issue #3 repro)
+		SeqEngine e(1);
+		ratchetSetup(e);
+		auto o = run(e, p, 30000, [](int i, SeqFrameIn& in) {
+			in.clockPatched[0] = true;
+			in.clock[0] = (i % 6000) < 10 ? 10.f : 0.f;
+			in.midiStop = (i == 100);
+			in.midiContinue = (i == 18000);
+		});
+		std::vector<int> edges;
+		float prevTrig = 0.f;
+		for (int i = 0; i < (int)o.size(); i++) {
+			if (o[i].trig[0] > 2.5f && prevTrig <= 2.5f) edges.push_back(i);
+			prevTrig = o[i].trig[0];
+		}
+		check(edges == (std::vector<int>{0, 18000, 19500, 21000, 22500}),
+		      "CLK-005 Stop cancels repeats; Continue fires step 2's repeats on the 6000-sample period");
+		bool silent = true;
+		for (int i = 100; i < 18000; i++)
+			silent &= o[i].trig[0] == 0.f && o[i].egVelocity == 0.f && !o[i].tick[0].ticked;
+		check(silent, "CLK-005 no TRIG, EG or tick between MIDI Stop and Continue");
+		check(o[0].tick[0].play == 0 && o[18000].tick[0].ticked && o[18000].tick[0].play == 1,
+		      "CLK-005 Continue resumes on step 2, not a reset or a replay");
+	}
+	{ // CLK-006: RUN goes low, then returns before the first repeat deadline
+		SeqEngine e(1);
+		ratchetSetup(e);
+		std::vector<SeqFrameOut> out;
+		out.reserve(12000);
+		std::vector<int> before, after;
+		float prevTrig = 0.f;
+		for (int i = 0; i < 12000; i++) {
+			if (i == 200) e.seq.setRunning(false);
+			if (i == 500) e.seq.setRunning(true);
+			SeqFrameIn in;
+			in.clockPatched[0] = true;
+			in.clock[0] = (i % 6000) < 10 ? 10.f : 0.f;
+			SeqFrameOut o;
+			e.process(in, p, o);
+			if (o.trig[0] > 2.5f && prevTrig <= 2.5f) {
+				if (i < 6000) before.push_back(i);
+				else after.push_back(i);
+			}
+			prevTrig = o.trig[0];
+			out.push_back(o);
+		}
+		check(before == (std::vector<int>{0}),
+		      "CLK-006 RUN low before the first repeat deadline: only step 1 fires, no repeats while stopped");
+		check(after == (std::vector<int>{6000, 7500, 9000, 10500}),
+		      "CLK-006 early resume: repeats keep the 6000-sample period, not one measured from the resume");
+		bool silent = true;
+		for (int i = 200; i < 6000; i++)
+			silent &= out[i].trig[0] == 0.f && out[i].egVelocity == 0.f && !out[i].tick[0].ticked;
+		check(silent, "CLK-006 no TRIG, EG or tick while RUN is low");
+		check(out[6000].tick[0].ticked && out[6000].tick[0].play == 1,
+		      "CLK-006 first step after RUN returns plays step 2, head not reset");
+		check(e.seq.s.heads[0].pos == 1, "CLK-006 head stays on step 2 at the end");
+	}
 	{ // MIDI clock precedence (p. 47)
 		SeqEngine e(1);
 		e.seq.setRunning(true);
