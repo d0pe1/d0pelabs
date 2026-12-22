@@ -30,10 +30,13 @@ jobs:
           submodules: recursive
           persist-credentials: false
       - name: build (make dist) and test (make test) in the build image, in this job's own Docker
-        run: >-
-          docker run --rm -v "$PWD:$PWD" -w "$PWD"
-          -e APT_SNAPSHOT -e RACK_SDK_URL -e RACK_SDK_SHA256
-          "$BUILD_IMAGE" bash .github/ci/lin-x64.sh
+        # That Docker is rootless: the build container's root is another user than the runner, so the
+        # checkout is made writable for it first.
+        run: |
+          chmod -R a+w .
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" \
+            -e APT_SNAPSHOT -e RACK_SDK_URL -e RACK_SDK_SHA256 \
+            "$BUILD_IMAGE" bash .github/ci/lin-x64.sh
       - name: sha256 into the job summary
         run: |
           { echo '### lin-x64'; echo '```'; cat dist/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
