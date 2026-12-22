@@ -54,7 +54,7 @@ endif
 include $(RACK_DIR)/plugin.mk
 
 # Headless tests of every family: make RACK_DIR=<path to Rack-SDK> test
-# MINOTAUR's state and preset tests take jansson from the SDK's libRack (Linux: LD_LIBRARY_PATH;
+# MINOTAUR's state and preset tests and GROOVER's JSON test take jansson from the SDK's libRack (Linux: LD_LIBRARY_PATH;
 # Windows: Rack's folder on PATH).
 TEST_CXX = $(CXX) -std=c++17 -O2 -Wall -Wextra
 RACK_ABS = $(abspath $(RACK_DIR))
@@ -81,5 +81,6 @@ test:
 	cd groover && $(TEST_CXX) -Idsp/include tests/test_agr.cpp -o build/test_agr && ./build/test_agr
 	cd groover && $(TEST_CXX) -Idsp/include tests/test_engine.cpp -o build/test_engine && ./build/test_engine
 	cd groover && $(TEST_CXX) -Idsp/include tests/test_factory.cpp -o build/test_factory && ./build/test_factory
+	cd groover && $(TEST_CXX) -Idsp/include -Isrc -I$(RACK_ABS)/dep/include tests/test_json.cpp -o build/test_json -L$(RACK_ABS) -lRack && LD_LIBRARY_PATH=$(RACK_ABS) ./build/test_json
 
 .PHONY: test

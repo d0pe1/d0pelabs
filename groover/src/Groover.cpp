@@ -17,6 +17,8 @@
 #include <groover/factory.hpp>
 #include <groover/limits.hpp>
 
+#include "groove_json.hpp"
+
 #include <osdialog.h>
 
 #include <atomic>
@@ -287,73 +289,21 @@ struct Groover : Module {
 		json_t* root = json_object();
 		json_object_set_new(root, "version", json_integer(1));
 		std::lock_guard<std::mutex> lock(handOff);
-		if (!hasGroove) return root;
-		json_t* g = json_object();
-		json_object_set_new(g, "name", json_string(groove.name.c_str()));
-		json_object_set_new(g, "source", json_string(source.c_str()));
-		json_object_set_new(g, "grid", json_integer(groove.grid));
-		json_object_set_new(g, "loopStart", json_real(groove.loopStart));
-		json_object_set_new(g, "loopEnd", json_real(groove.loopEnd));
-		json_object_set_new(g, "timing", json_real(groove.timing));
-		json_object_set_new(g, "random", json_real(groove.random));
-		json_object_set_new(g, "velocity", json_real(groove.velocity));
-		json_object_set_new(g, "quantize", json_real(groove.quantize));
-		json_t* notes = json_array();
-		for (const groover::GrooveNote& n : groove.notes) {
-			json_t* pair = json_array();
-			json_array_append_new(pair, json_real(n.time));
-			json_array_append_new(pair, json_integer(n.velocity));
-			json_array_append_new(notes, pair);
-		}
-		json_object_set_new(g, "notes", notes);
-		json_object_set_new(root, "groove", g);
+		if (hasGroove) json_object_set_new(root, "groove", groover::grooveToJson(groove, source));
 		return root;
 	}
 
 	void dataFromJson(json_t* root) override {
-		json_t* gj = json_object_get(root, "groove");
-		if (!json_is_object(gj)) {
+		groover::GrooveFromJson r = groover::grooveFromJson(root);
+		if (!r.present) {
 			install(nullptr, "", "", STATUS_NONE);
 			return;
 		}
-		groover::Groove g;
-		auto num = [&](const char* key, double& out) {
-			json_t* v = json_object_get(gj, key);
-			if (json_is_number(v)) out = json_number_value(v);
-		};
-		if (json_t* v = json_object_get(gj, "name")) if (json_is_string(v)) g.name = json_string_value(v);
-		if (json_t* v = json_object_get(gj, "grid"))
-			if (json_is_integer(v)) g.grid = (int)std::clamp<json_int_t>(json_integer_value(v), -1, 64);
-		num("loopStart", g.loopStart);
-		num("loopEnd", g.loopEnd);
-		num("timing", g.timing);
-		num("random", g.random);
-		num("velocity", g.velocity);
-		num("quantize", g.quantize);
-		std::string from = "patch";
-		if (json_t* v = json_object_get(gj, "source")) if (json_is_string(v)) from = json_string_value(v);
-		json_t* notes = json_object_get(gj, "notes");
-		const size_t count = json_array_size(notes);
-		if (count > (size_t)groover::kMaxNotes) {
-			install(nullptr, "", "REJECTED from patch: too many notes", STATUS_ERROR);
+		if (r.check != groover::GrooveCheck::Ok) {
+			install(nullptr, "", std::string("REJECTED from patch: ") + groover::grooveCheckName(r.check), STATUS_ERROR);
 			return;
 		}
-		for (size_t i = 0; i < count; i++) {
-			json_t* pair = json_array_get(notes, i);
-			json_t* t = json_array_get(pair, 0);
-			json_t* v = json_array_get(pair, 1);
-			if (!json_is_number(t)) continue;
-			groover::GrooveNote n;
-			n.time = json_number_value(t);
-			if (json_is_number(v)) n.velocity = (int)std::clamp(json_number_value(v), -1000.0, 1000.0);
-			g.notes.push_back(n);
-		}
-		const groover::GrooveCheck c = groover::checkGroove(g);
-		if (c != groover::GrooveCheck::Ok) {
-			install(nullptr, "", std::string("REJECTED from patch: ") + groover::grooveCheckName(c), STATUS_ERROR);
-			return;
-		}
-		install(&g, from, "LOADED from patch", STATUS_OK);
+		install(&r.groove, r.source.empty() ? "patch" : r.source, "LOADED from patch", STATUS_OK);
 	}
 
 	// For the display and menus (UI thread).

@@ -143,7 +143,8 @@ only and leave the knobs alone.
 The engine is header-only C++ in `dsp/include/groover`: `agr.hpp` reads .agr files (numbers
 parsed without the C locale), `analysis.hpp` samples a groove onto its grid, `engine.hpp` turns
 pulses into grooved steps, `factory.hpp` builds the swing grooves and `limits.hpp` checks a
-groove from outside before use. Files are read and parsed on Rack's UI thread; the audio thread
+groove from outside before use; `src/groove_json.hpp` is the patch format. Files are read and
+parsed on Rack's UI thread; the audio thread
 takes the result over without allocating. The tests (`make test` from the repo root, or the
 commands in the root Makefile) need no Rack and read no Ableton files.
 
