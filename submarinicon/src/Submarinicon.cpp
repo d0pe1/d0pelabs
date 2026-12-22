@@ -1136,9 +1136,19 @@ void centerAt(widget::Widget* w, math::Vec mm) { w->box.pos = mm2px(mm).minus(w-
 
 }  // namespace
 
+// What a field's readout shows: the choice's name, or the knob's value and unit.
+std::string fieldReadout(Submarinicon* m, int s, int f) {
+	if (!m) return "";
+	if (kEDefs[f].kind == K_TEXT) return fieldText(m, s, f);
+	if (kEDefs[f].kind != K_KNOB) return "";
+	ParamQuantity* q = m->paramQuantities[fieldParam(s, f)];
+	return q ? q->getDisplayValueString() + q->getUnit() : "";
+}
+
 struct SubmariniconWidget : ModuleWidget {
 	widget::Widget* fieldWidget[kSlots][E_COUNT] = {};
 	widget::Widget* fieldLabel[E_COUNT] = {};
+	widget::Widget* fieldValue[E_COUNT] = {};
 	std::vector<int> shownFields;
 	int shownSlot = -1;
 	std::vector<widget::Widget*> stepWidgets[kLanes][kMaxSteps];
@@ -1307,15 +1317,16 @@ struct SubmariniconWidget : ModuleWidget {
 			addChild(t);
 		}
 		for (int f = 0; f < E_COUNT; ++f) {
-			fieldLabel[f] = addLabel(this, Vec(0.f, 0.f), kEDefs[f].label, 4.1f, kDim);
+			fieldLabel[f] = addLabel(this, Vec(0.f, 0.f), kEDefs[f].label, 3.7f, kDim);
 			fieldLabel[f]->visible = false;
+			fieldValue[f] = addDyn(this, Vec(0.f, 0.f), 11.f, [=]() {
+				return module ? fieldReadout(module, module->selected, f) : std::string();
+			}, 4.4f, kAmber);
+			fieldValue[f]->visible = false;
 			for (int s = 0; s < kSlots; ++s) {
 				widget::Widget* w = nullptr;
 				switch (kEDefs[f].kind) {
-					case K_TEXT:
-						w = addTextSwitch(this, Vec(0.f, 0.f), Vec(13.2f, 4.4f), module, fieldParam(s, f),
-						                  [=]() { return fieldText(module, s, f); }, 5.4f);
-						break;
+					case K_TEXT:  // a choice: a snapping knob, its name in the readout
 					case K_KNOB: {
 						app::ParamWidget* k = createParamCentered<Trimpot>(mm2px(Vec(0.f, 0.f)), module, fieldParam(s, f));
 						addParam(k);
@@ -1326,7 +1337,7 @@ struct SubmariniconWidget : ModuleWidget {
 						TableButton* b = new TableButton;
 						b->module = module;
 						b->slot = s;
-						b->box.size = mm2px(Vec(13.2f, 4.4f));
+						b->box.size = mm2px(Vec(10.6f, 4.4f));
 						addChild(b);
 						w = b;
 						break;
@@ -1450,7 +1461,7 @@ struct SubmariniconWidget : ModuleWidget {
 		}
 	}
 
-	// Lays the selected slot's fields out on a 4 x 6 grid.
+	// Lays the selected slot's fields out on a 5 x 5 grid: knob, value, name.
 	void layoutEditor(Submarinicon* m, int sel) {
 		std::vector<int> fields;
 		editorFields(m, sel, fields);
@@ -1459,17 +1470,20 @@ struct SubmariniconWidget : ModuleWidget {
 		shownFields = fields;
 		for (int f = 0; f < E_COUNT; ++f) {
 			fieldLabel[f]->visible = false;
+			fieldValue[f]->visible = false;
 			for (int s = 0; s < kSlots; ++s)
 				if (fieldWidget[s][f]) fieldWidget[s][f]->visible = false;
 		}
-		for (size_t i = 0; i < fields.size() && i < 24; ++i) {
+		for (size_t i = 0; i < fields.size() && i < 25; ++i) {
 			const int f = fields[i];
-			const float x = 160.f + 14.f * float(i % 4), y = 44.f + 9.2f * float(i / 4);
+			const float x = 157.6f + 11.1f * float(i % 5), y = 44.f + 11.f * float(i / 5);
 			widget::Widget* w = kEDefs[f].kind == K_LEARN ? fieldWidget[0][f] : fieldWidget[sel][f];
 			if (!w) continue;
-			centerAt(w, Vec(x, kEDefs[f].kind == K_KNOB || kEDefs[f].kind == K_LEARN ? y - 0.8f : y - 0.4f));
+			centerAt(w, Vec(x, y));
 			w->visible = true;
-			centerAt(fieldLabel[f], Vec(x, y + 3.6f));
+			centerAt(fieldValue[f], Vec(x, y + 4.6f));
+			fieldValue[f]->visible = kEDefs[f].kind == K_TEXT || kEDefs[f].kind == K_KNOB;
+			centerAt(fieldLabel[f], Vec(x, y + 7.3f));
 			fieldLabel[f]->visible = true;
 		}
 	}

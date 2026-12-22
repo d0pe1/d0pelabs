@@ -160,10 +160,15 @@ inline Params dubTechnoScene() {
 	return p;
 }
 
-// Minor 9 wash: wide unison, long chords, Lead voice leading into a minor 11
-// on R3 (the voices move to the nearest notes, no slide), a longer echo.
+// Minor 9 wash: a question and an answer. The minor 9 on beat 1 (R2 /16), the
+// minor 11 on beat 3 (R3 /16, offset 8 sixteenths), the echo in between; Lead
+// moves the voices to the nearest notes of the answer (no slide).
 inline Params minorWashScene() {
 	Params p = dubTechnoScene();
+	p.rhythm[1] = knobForDen(16);
+	p.rhythm[2] = knobForDen(16);
+	p.rhythmPhase[1] = 0;
+	p.rhythmPhase[2] = 8;
 	p.routes[1] = 2u | 4u;
 	p.autoRhythm = 2;
 	SlotParams& st = p.slot[4];
