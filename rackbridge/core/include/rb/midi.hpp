@@ -125,7 +125,7 @@ public:
 			case 0x90:
 				if (e.d2 > 0) {
 					remove(e.d1);
-					if (held_ < kMaxHeld) stack_[held_++] = e.d1;
+					if (held_ < kMaxHeld) stack_[held_++] = {e.d1, e.d2, 0};
 					note_ = e.d1;
 					vel_ = e.d2;
 					polyAt_ = 0;
@@ -134,9 +134,15 @@ public:
 				[[fallthrough]];
 			case 0x80:
 				remove(e.d1);
-				if (held_ > 0) note_ = stack_[held_ - 1];  // legato back to the last held note
+				if (held_ > 0) {  // legato back to the last held note, with its own velocity and poly pressure
+					note_ = stack_[held_ - 1].note;
+					vel_ = stack_[held_ - 1].vel;
+					polyAt_ = stack_[held_ - 1].polyAt;
+				}
 				return false;
 			case 0xA0:
+				for (int i = 0; i < held_; ++i)
+					if (stack_[i].note == e.d1) stack_[i].polyAt = e.d2;
 				if (e.d1 == note_) polyAt_ = e.d2;
 				return false;
 			case 0xD0: chanAt_ = e.d1; return false;
@@ -165,13 +171,16 @@ public:
 
 private:
 	static constexpr int kMaxHeld = 32;
+	struct Held {
+		int note, vel, polyAt;
+	};
 	void remove(int n) {
 		int j = 0;
 		for (int i = 0; i < held_; ++i)
-			if (stack_[i] != n) stack_[j++] = stack_[i];
+			if (stack_[i].note != n) stack_[j++] = stack_[i];
 		held_ = j;
 	}
-	uint8_t stack_[kMaxHeld] = {};
+	Held stack_[kMaxHeld] = {};
 	int held_ = 0;
 	int note_ = 60, vel_ = 0, chanAt_ = 0, polyAt_ = 0, bend_ = 0;
 	int cc_[4] = {};
