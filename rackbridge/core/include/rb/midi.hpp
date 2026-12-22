@@ -150,6 +150,11 @@ public:
 		}
 	}
 	void allOff() { held_ = 0; }
+	void setChannel(int ch) {
+		if (ch == channel) return;
+		channel = ch;
+		allOff();
+	}
 
 	bool gate() const { return held_ > 0; }
 	float voct() const { return (note_ - 60) / 12.f + bend() * bendRange / 12.f; }
@@ -239,6 +244,24 @@ public:
 		pendingN_ = 0;
 		for (auto& v : v_) v.gate = v.held = false;
 		sustain_ = false;
+	}
+	void setChannel(int ch) {
+		if (ch == channel) return;
+		channel = ch;
+		if (mode == MPE) return;  // channel is ignored in MPE
+		allOff();
+		started_ = 0;  // a transition emits no RETRIG
+	}
+	void setVoices(int n) {
+		const int clamped = n < 1 ? 1 : n > kMax ? kMax : n;
+		const int old = count();
+		voices = clamped;
+		if (clamped >= old) return;  // growing (or unchanged): no state change
+		pendingN_ = 0;  // a queued start could deal into a retired voice
+		for (int i = clamped; i < kMax; ++i) {
+			v_[i].gate = v_[i].held = false;
+			started_ &= ~(1u << i);
+		}
 	}
 	int count() const { return voices < 1 ? 1 : voices > kMax ? kMax : voices; }
 	// Voices (bit i = voice i) that started a note since the last call: their RETRIG fires.

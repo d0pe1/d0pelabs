@@ -600,6 +600,15 @@ bool runMidiVoice() {
 	expect(v.gate(), "velocity-0 note-on of a note not held leaves 72");
 	v.apply(ev(0xB2, 123, 0));
 	expect(!v.gate(), "all notes off");
+	// Issue #5: switching channel releases notes held on the previous channel.
+	v.channel = 0;
+	expect(v.apply(ev(0x90, 60, 100)) && v.gate(), "channel 0: note 60 held");
+	v.setChannel(1);
+	expect(!v.gate(), "setChannel(1) releases the note held on channel 0");
+	expect(!v.apply(ev(0x80, 60, 0)) && !v.gate(), "a note-off on the old channel is ignored");
+	expect(v.apply(ev(0x91, 60, 100)) && v.gate(), "a fresh note-on on channel 1 gates");
+	v.setChannel(1);
+	expect(v.gate(), "setChannel to the same channel releases nothing");
 	// Holding by song position vs the Link beat (phase within a 4-beat bar, 120 BPM).
 	expect(std::fabs(rb::midiHoldBeats(9.05, 1.0, 4, 120) - 0.05) < 1e-9, "event 0.05 beat ahead (song pos 9.05 vs Link 1.0): hold 0.05");
 	expect(rb::midiHoldBeats(8.95, 1.0, 4, 120) == 0, "event behind the Link beat: fire now");
