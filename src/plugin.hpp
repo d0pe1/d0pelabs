@@ -10,6 +10,7 @@ extern Model* modelFdam;
 extern Model* modelMinotaur;
 extern Model* modelRacktravox;
 extern Model* modelMama64;
+extern Model* modelGroover;
 // rackbridge
 extern Model* modelSend;
 extern Model* modelRecv;
