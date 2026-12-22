@@ -202,6 +202,8 @@ public:
 				if (e.d2 > 0) return mpe ? start(ch, e.d1, e.d2) : noteOn(e.d1, e.d2, n);
 				[[fallthrough]];
 			case 0x80:
+				for (int j = 0; j < pendingN_; ++j)  // queued in the same sample: drop it
+					if (pending_[j].note == e.d1) pending_[j--] = pending_[--pendingN_];
 				for (int i = mpe ? ch : 0; i < (mpe ? ch + 1 : n); ++i)
 					if (v_[i].held && v_[i].note == e.d1) {
 						v_[i].held = false;
@@ -234,6 +236,7 @@ public:
 		}
 	}
 	void allOff() {
+		pendingN_ = 0;
 		for (auto& v : v_) v.gate = v.held = false;
 		sustain_ = false;
 	}
@@ -298,27 +301,48 @@ private:
 		return pick;
 	}
 	// Deal the sounding notes (and the new one) out by pitch.
-	int sorted(int note, int vel, int n) {
+	// LOW_HIGH / HIGH_LOW queue note-ons and deal them out once, in flush(): a chord's notes
+	// arrive one by one within the same sample, and re-sorting after each would move every
+	// voice up to 15 times (a pitch leaving one channel and arriving on the next reads as
+	// note-off + note-on of the same pitch to CV-MIDI, which then drops it).
+	int sorted(int note, int vel, int) {
+		for (int i = 0; i < pendingN_; ++i)
+			if (pending_[i].note == note) {
+				pending_[i].vel = vel;
+				return -1;
+			}
+		if (pendingN_ < kMaxPending) pending_[pendingN_++] = {note, vel};
+		return -1;
+	}
+
+public:
+	// Deals queued note-ons out by pitch. Call once per sample after that sample's events.
+	void flush() {
+		if (pendingN_ == 0) return;
+		const int n = count();
 		struct E {
 			int note, vel, polyAt;
-			bool held;
-		} e[kMax + 1];
+			bool held, isNew;
+		} e[kMax + kMaxPending];
 		int k = 0;
-		for (int i = 0; i < n; ++i)
-			if (v_[i].gate && v_[i].note != note) e[k++] = {v_[i].note, v_[i].vel, v_[i].polyAt, v_[i].held};
-		e[k++] = {note, vel, 0, true};
+		for (int i = 0; i < n; ++i) {
+			if (!v_[i].gate) continue;
+			bool again = false;
+			for (int j = 0; j < pendingN_; ++j) again |= pending_[j].note == v_[i].note;
+			if (!again) e[k++] = {v_[i].note, v_[i].vel, v_[i].polyAt, v_[i].held, false};
+		}
+		for (int j = 0; j < pendingN_; ++j) e[k++] = {pending_[j].note, pending_[j].vel, 0, true, true};
+		pendingN_ = 0;
 		const bool up = mode == LOW_HIGH;
 		std::sort(e, e + k, [up](const E& a, const E& b) { return up ? a.note < b.note : a.note > b.note; });
 		if (k > n) k = n;  // keep the lowest (highest) notes
-		int at = -1;
 		for (int i = 0; i < n; ++i) {
 			V& v = v_[i];
 			if (i >= k) {
 				v.gate = v.held = false;
 				continue;
 			}
-			const bool isNew = e[i].note == note;
-			if (isNew || !v.gate || v.note != e[i].note) {
+			if (e[i].isNew || !v.gate || v.note != e[i].note) {
 				started_ |= 1u << i;
 				v.age = ++clock_;
 			}
@@ -327,13 +351,18 @@ private:
 			v.polyAt = e[i].polyAt;
 			v.held = e[i].held;
 			v.gate = true;
-			if (isNew) at = i;
 		}
-		return at;
 	}
+
+private:
 	V v_[kMax];
 	int last_ = -1;
 	uint32_t clock_ = 0, started_ = 0;
+	static constexpr int kMaxPending = 32;
+	struct Pending {
+		int note, vel;
+	} pending_[kMaxPending];
+	int pendingN_ = 0;
 	bool sustain_ = false;
 	int chanAt_ = 0, bend_ = 0;
 	int cc_[4] = {};

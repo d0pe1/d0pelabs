@@ -96,8 +96,10 @@ int main() {
 		p.mode = rb::MidiPolyVoice::LOW_HIGH;
 		p.apply(ev(0x90, 67, 100));
 		p.apply(ev(0x90, 60, 100));
+		p.flush();
 		p.takeStarted();
 		p.apply(ev(0x90, 64, 100));  // a chord played G, C, E arrives sorted
+		p.flush();
 		expect(p.voct(0) == v(60) && p.voct(1) == v(64) && p.voct(2) == v(67) && !p.gate(3),
 		       "LOW->HIGH: voice 1 lowest, voice 3 highest, whatever the playing order");
 		expect(p.takeStarted() == 0b110, "LOW->HIGH: only the voices whose note changed retrigger");
@@ -106,6 +108,7 @@ int main() {
 		p.apply(ev(0x90, 48, 100));
 		p.apply(ev(0x90, 72, 100));
 		p.apply(ev(0x90, 76, 100));  // five notes, four voices
+		p.flush();
 		expect(p.voct(0) == v(48) && p.voct(3) == v(72) && p.gate(3), "five notes on four voices keep the lowest four");
 	}
 	{
@@ -115,7 +118,37 @@ int main() {
 		p.apply(ev(0x90, 60, 100));
 		p.apply(ev(0x90, 72, 100));
 		p.apply(ev(0x90, 64, 100));
+		p.flush();
 		expect(p.voct(0) == v(72) && p.voct(1) == v(64) && p.voct(2) == v(60), "HIGH->LOW: voice 1 highest");
+	}
+	{
+		// Issue found by the Live -> Rack -> Live round trip: a 16-note chord arriving note by note
+		// (lowest first, as Live sends it) must not move voices while it builds up.
+		for (auto mode : {rb::MidiPolyVoice::HIGH_LOW, rb::MidiPolyVoice::LOW_HIGH}) {
+			rb::MidiPolyVoice p;
+			p.voices = 16;
+			p.mode = mode;
+			for (int n = 65; n <= 80; ++n) p.apply(ev(0x90, n, 100));
+			bool untouched = !p.anyGate();  // nothing dealt before flush
+			p.flush();
+			bool order = true;
+			for (int i = 0; i < 16; ++i) order &= p.voct(i) == v(mode == rb::MidiPolyVoice::HIGH_LOW ? 80 - i : 65 + i);
+			expect(untouched && order && p.takeStarted() == 0xFFFF,
+			       mode == rb::MidiPolyVoice::HIGH_LOW ? "HIGH->LOW: a 16-note chord is dealt once, voice 1 = 80 ... voice 16 = 65"
+			                                           : "LOW->HIGH: a 16-note chord is dealt once, voice 1 = 65 ... voice 16 = 80");
+			for (int n = 65; n <= 80; ++n) p.apply(ev(0x80, n, 0));
+			for (int n = 62; n <= 77; ++n) p.apply(ev(0x90, n, 100));
+			p.flush();
+			expect(p.voct(0) == v(mode == rb::MidiPolyVoice::HIGH_LOW ? 77 : 62) && p.takeStarted() == 0xFFFF,
+			       "the next chord is dealt once too, every voice restarts once");
+		}
+		rb::MidiPolyVoice q;
+		q.voices = 4;
+		q.mode = rb::MidiPolyVoice::HIGH_LOW;
+		q.apply(ev(0x90, 60, 100));
+		q.apply(ev(0x80, 60, 0));  // on and off within one sample
+		q.flush();
+		expect(!q.anyGate(), "a note released in the same sample it started never sounds");
 	}
 	{
 		rb::MidiPolyVoice p;

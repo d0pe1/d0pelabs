@@ -186,6 +186,10 @@ struct Voice : Module, Serviced {
 				heldHead = (heldHead + 1) % kHeld;
 				--heldCount;
 			}
+			poly.flush();  // sorted modes deal this sample's note-ons out once
+			const uint32_t started = poly.takeStarted();
+			for (int k = 0; k < rb::MidiPolyVoice::kMax; ++k)
+				if (started >> k & 1) retrigs[k].trigger(1e-3f);
 			mtx.unlock();
 		}
 
