@@ -1,6 +1,7 @@
-// Renders a listening test of the RACKTRAVOX reference instrument (stages 1-3) to a mono WAV:
-// eight two-bar passes at 145 BPM, 48 kHz, each trimmed to about -18 dBFS RMS (compare colour
-// and timing, not level). Original synthetic drums and chord; no samples.
+// Renders a listening test of RACKTRAVOX to a stereo WAV: two-bar passes at 145 BPM, 48 kHz, each
+// trimmed to about -18 dBFS RMS (compare colour and timing, not level). Passes 1-8 are the reference
+// instrument (stages 1-3); 9-12 add TIME, ROUTE morph, MEMORY and stereo (stage 4).
+// Original synthetic drums and chord; no samples.
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Build: g++ -std=c++17 -O2 -Idsp/include tools/render_demo.cpp -o build/render_demo
@@ -77,10 +78,31 @@ static std::vector<float> chord(int changeAt) {
 struct Pass {
 	const char* name;
 	InstrumentParams p;
-	Route route = Route::identity(10);
+	Route route = Route::identity(10), routeB = Route::identity(10);
 	bool programOnly = false, carrierOnly = false;
 	int holdFrom = -1, chordChange = PASS;
+	bool clock = false;        // 1 PPQN clock on every beat (TIME syncs to it)
+	bool morphRamp = false;    // ROUTE CV 0 -> 10 V across the pass
+	bool afterimage = false;   // play three captured shapes, PROGRAM unplugged
 };
+
+// Captures 21 ms into the kick (step 0), the metal hit (step 1) and the open hat (step 2).
+static Memory captureShapes(const std::vector<float>& prog) {
+	InstrumentParams p;
+	Instrument m;
+	m.setParams(p);
+	m.setSampleRate(FS);
+	const int at[3] = {0, 1, 2};
+	for (int i = 0; i < 3 * STEP; i++) {
+		InstrumentIn in;
+		in.program = prog[i];
+		int k = i / STEP;
+		in.address = at[k] * 10.f / 15.f;
+		in.capture = i - k * STEP == (int)(0.021f * FS) ? 10.f : 0.f;
+		m.process(in);
+	}
+	return m.memory;
+}
 
 int main(int argc, char** argv) {
 	if (argc < 2) { std::fprintf(stderr, "usage: render_demo <out.wav>\n"); return 2; }
@@ -97,34 +119,65 @@ int main(int argc, char** argv) {
 	{ Pass s{"HOLD from bar 2, chord -> F minor one beat later", voc}; s.holdFrom = 16 * STEP + STEP / 4; s.chordChange = 20 * STEP; passes.push_back(s); }
 	{ Pass s{"RESONANCE 0.8, LFO 0.27 Hz over 1 octave", voc}; s.p.synth.resonance = 0.8f; s.p.synth.lfoRate = 0.27f; s.p.synth.lfoAmount = 1.f; passes.push_back(s); }
 
+	// Stage 4. "Late Metal": bands 1-2 locked on the beat, 3-10 answer 1-3 sixteenths late, panned,
+	// noise mixed into 8-10. The chord moves to F minor at bar 2: late answers play the new chord.
+	InstrumentParams late = voc;
+	const float d16[kBands] = {0, 0, 1, 2, 3, 1, 2, 3, 1, 2};
+	const float pan[kBands] = {0, 0, -.6f, .6f, -.7f, .7f, -.5f, .5f, -.4f, .4f};
+	for (int j = 0; j < kBands; j++) { late.lane[j].delay16 = d16[j]; late.lane[j].pan = pan[j]; }
+	late.lane[0].lock = late.lane[1].lock = true;
+	for (int j = 7; j < kBands; j++) { late.lane[j].a = 0.5f; late.lane[j].n = 0.5f; }
+	{ Pass s{"TIME: 3-10 answer 1-3 sixteenths late, panned (Late Metal)", late}; s.clock = true; s.chordChange = 16 * STEP; passes.push_back(s); }
+	{ Pass s{"ROUTE morph: identity -> mirror over two bars", voc}; s.routeB = Route::mirror(10); s.morphRamp = true; passes.push_back(s); }
+	InstrumentParams after = voc;
+	after.memMix = 1.f; after.egMode = true; after.decay = 0.35f;
+	{ Pass s{"MEMORY: kick/metal/hat shapes, drums unplugged (Afterimage)", after}; s.afterimage = true; s.chordChange = 16 * STEP; passes.push_back(s); }
+	InstrumentParams all = late;
+	all.synth.resonance = 0.6f; all.synth.lfoRate = 0.12f; all.synth.lfoAmount = 0.5f; all.synth.hiss = true;
+	{ Pass s{"Late Metal + ROUTE rotate +3 + HISS + resonance", all}; s.clock = true; s.route = Route::rotate(10, 3); s.chordChange = 16 * STEP; passes.push_back(s); }
+
+	Memory shapes = captureShapes(prog);
+	const int seq[8] = {0, 1, 2, 1, 0, 2, 1, 2};
 	std::vector<int16_t> pcm;
 	double t0 = 0;
+	int n = 1;
 	for (auto& ps : passes) {
 		auto car = chord(ps.chordChange);
 		Instrument m;
 		m.setParams(ps.p);
 		m.setSampleRate(FS);
 		m.routes.a = ps.route;
+		m.routes.b = ps.routeB;
 		m.routes.prepare();
-		std::vector<float> y(PASS);
+		if (ps.afterimage) m.memory = shapes;
+		std::vector<float> l(PASS), r(PASS);
 		for (int i = 0; i < PASS; i++) {
 			InstrumentIn in;
-			in.program = prog[i];
+			in.program = ps.afterimage ? 0.f : prog[i];
 			in.aConnected = true;
 			in.a = car[i];
+			in.rConnected = true;
 			in.holdGate = ps.holdFrom >= 0 && i >= ps.holdFrom ? 10.f : 0.f;
-			float out = m.process(in).main;
-			y[i] = ps.programOnly ? prog[i] : ps.carrierOnly ? car[i] : out;
+			if (ps.clock) in.clock = i % (4 * STEP) < 48 ? 10.f : 0.f;
+			if (ps.morphRamp) in.routeCv = 10.f * i / PASS;
+			if (ps.afterimage) {
+				in.address = seq[std::min(i / (4 * STEP), 7)] * 10.f / 15.f;
+				in.trig = i % (2 * STEP) < 48 ? 10.f : 0.f;  // EG on every eighth
+			}
+			auto o = m.process(in);
+			float dry = ps.programOnly ? prog[i] : ps.carrierOnly ? car[i] : NAN;
+			l[i] = std::isnan(dry) ? o.main : dry;
+			r[i] = std::isnan(dry) ? o.right : dry;
 		}
 		double rms = 0, pk = 0;
-		for (float v : y) { rms += v * v; pk = std::max(pk, (double)std::fabs(v)); }
+		for (int i = 0; i < PASS; i++) { rms += 0.5 * (l[i] * l[i] + r[i] * r[i]); pk = std::max({pk, (double)std::fabs(l[i]), (double)std::fabs(r[i])}); }
 		rms = std::sqrt(rms / PASS);
 		double trim = rms > 0 ? std::min(0.125 / rms, 0.88 / pk) : 0;
 		for (int i = 0; i < PASS; i++) {
 			double fade = std::min(1.0, std::min(i, PASS - 1 - i) / (0.004 * FS));
-			pcm.push_back((int16_t)std::lround(32767 * std::max(-1.0, std::min(1.0, y[i] * trim * fade))));
+			for (float v : {l[i], r[i]}) pcm.push_back((int16_t)std::lround(32767 * std::max(-1.0, std::min(1.0, v * trim * fade))));
 		}
-		std::printf("%6.3f s  %-50s peak %.2f V\n", t0, ps.name, pk);
+		std::printf("%2d  %6.3f s  %-62s peak %.2f V\n", n++, t0, ps.name, pk);
 		t0 += PASS / FS;
 	}
 
@@ -134,10 +187,10 @@ int main(int argc, char** argv) {
 	auto u16 = [&](uint16_t v) { std::fwrite(&v, 2, 1, f); };
 	uint32_t bytes = (uint32_t)pcm.size() * 2;
 	std::fwrite("RIFF", 1, 4, f); u32(36 + bytes); std::fwrite("WAVEfmt ", 1, 8, f);
-	u32(16); u16(1); u16(1); u32((uint32_t)FS); u32((uint32_t)FS * 2); u16(2); u16(16);
+	u32(16); u16(1); u16(2); u32((uint32_t)FS); u32((uint32_t)FS * 4); u16(4); u16(16);
 	std::fwrite("data", 1, 4, f); u32(bytes);
 	std::fwrite(pcm.data(), 2, pcm.size(), f);
 	std::fclose(f);
-	std::printf("wrote %s, %.1f s\n", argv[1], t0);
+	std::printf("wrote %s, %.1f s stereo\n", argv[1], t0);
 	return 0;
 }

@@ -77,6 +77,7 @@ struct RoutePair {
 		if (permA_) for (int j = 0; j < n; j++) ya[j] = src[pa_[j]]; else a.apply(src, ya);
 		if (morph <= 0.f) { for (int j = 0; j < n; j++) dst[j] = ya[j]; return; }
 		if (permB_) for (int j = 0; j < n; j++) yb[j] = src[pb_[j]]; else b.apply(src, yb);
+		if (morph >= 1.f) { for (int j = 0; j < n; j++) dst[j] = yb[j]; return; }
 		for (int j = 0; j < n; j++) dst[j] = ya[j] + morph * (yb[j] - ya[j]);
 	}
 

@@ -32,6 +32,8 @@ public:
 	}
 	void setParams(const SynthParams& p) { p_ = p; }
 	const SynthParams& params() const { return p_; }
+	void setSpread(float s) { p_.spread = s; }  // panel + SPREAD CV, per sample
+	void restartLfo() { phase_ = 0.75; }
 	void reset() {
 		for (auto& b : f_) b.reset();
 		phase_ = 0.75;

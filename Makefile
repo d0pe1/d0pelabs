@@ -63,5 +63,6 @@ test:
 	mkdir -p racktravox/build
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_engine.cpp -o build/test_engine && ./build/test_engine
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_instrument.cpp -o build/test_instrument && ./build/test_instrument
+	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_stage4.cpp -o build/test_stage4 && ./build/test_stage4
 
 .PHONY: test
