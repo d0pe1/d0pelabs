@@ -138,7 +138,14 @@ public:
 			bool flipEdge = flipIn[h].process(in.flip[h]);
 			if (flipEdge) seq.bitFlipEdge(h);
 			HeadTiming& ht = timing[h];
-			if (ht.since < INT64_MAX / 2) ht.since++;
+			if (!seq.s.running) {
+				// Stopped: freeze the interval timer so the stopped time stays out of the
+				// next period, and drop any pending repeats (issue #3).
+				ht.paused = true;
+				ht.ratchetNext = ht.ratchets;
+			} else if (ht.since < INT64_MAX / 2) {
+				ht.since++;
+			}
 			out.tick[h] = edges[h] ? seq.tick(h, p.corrupt[h], flipIn[h].high) : TickResult{};
 			const TickResult& r = out.tick[h];
 			const float target = seq.outputCv(h, p.range[h], p.unipolar);
@@ -146,17 +153,19 @@ public:
 				// The step period: the last interval between this head's edges, or the tempo's
 				// until two edges have been seen. Ratchets and glide are timed against it, and
 				// the next edge cancels whatever is still pending (spec §4.1 item 7).
-				if (ht.seen) ht.period = ht.since;
-				else ht.period = int64_t(sampleRate / (p.tempoHz > 0.01 ? p.tempoHz : 0.01));
+				if (ht.seen && !ht.paused) ht.period = ht.since;
+				else if (!ht.seen) ht.period = int64_t(sampleRate / (p.tempoHz > 0.01 ? p.tempoHz : 0.01));
 				if (ht.period < 1) ht.period = 1;
 				ht.seen = true;
+				ht.paused = false;
 				ht.since = 0;
 				ht.ratchets = r.trigger ? r.ratchet : 1;
 				ht.ratchetNext = 1;
 				ht.glideLen = r.glide ? int64_t(double(ht.period) * p.glideFraction) : 0;
 				ht.glideFrom = ht.cvOut;
 				fire[h] = r.trigger;
-			} else if (ht.ratchetNext < ht.ratchets && ht.since >= ht.period * ht.ratchetNext / ht.ratchets) {
+			} else if (seq.s.running && ht.ratchetNext < ht.ratchets &&
+			           ht.since >= ht.period * ht.ratchetNext / ht.ratchets) {
 				fire[h] = true; // a ratchet repeat
 				ht.ratchetNext++;
 			}
@@ -184,6 +193,7 @@ private:
 		int64_t since = INT64_MAX / 2; // samples since this head's last edge
 		int64_t period = 1;            // the last interval between edges
 		bool seen = false;
+		bool paused = false; // frozen by a stop; the frozen since is not a new period
 		int ratchets = 1, ratchetNext = 1;
 		int64_t glideLen = 0;
 		float glideFrom = 0.f, cvOut = 0.f;
