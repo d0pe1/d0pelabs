@@ -1,14 +1,14 @@
-# d0pe.labs VCV Rack 2 plugin: FDAM, MINOTAUR and the rackbridge modules.
+# d0pe.labs VCV Rack 2 plugin: FDAM, MINOTAUR, RACKTRAVOX and the rackbridge modules.
 # Build (Linux/macOS shell, or MSYS2 MINGW64 on Windows), after
 # `git submodule update --init --recursive rackbridge/third_party/link`:
 #   make RACK_DIR=<path to Rack-SDK>          # build
 #   make RACK_DIR=<path to Rack-SDK> dist     # .vcvplugin package in dist/
 # Each module family keeps its own DSP, tests and tools in its folder (fdam/, minotaur/,
-# rackbridge/; rackbridge's VST3 plug-ins for the DAW build with CMake from rackbridge/vst3/).
+# racktravox/, rackbridge/; rackbridge's VST3 plug-ins for the DAW build with CMake from rackbridge/vst3/).
 # The shared plugin code (init, panel text) is in src/.
 RACK_DIR ?= ../..
 
-FLAGS += -Isrc -Ifdam/dsp/include -Iminotaur/dsp/include -Iminotaur/src -Irackbridge/src -Irackbridge/core/include
+FLAGS += -Isrc -Ifdam/dsp/include -Iminotaur/dsp/include -Iminotaur/src -Iracktravox/dsp/include -Irackbridge/src -Irackbridge/core/include
 
 # rackbridge: Ableton Link (header-only) and its bundled standalone Asio, configured the way
 # Link's cmake_include/ConfigureAbletonLink.cmake + ConfigureAsioStandalone.cmake do.
@@ -22,10 +22,12 @@ EXTRA_CXXFLAGS += -std=c++17 -Wno-multichar -Wno-unknown-pragmas
 SOURCES += $(wildcard src/*.cpp)
 SOURCES += fdam/src/Fdam.cpp
 SOURCES += minotaur/src/Minotaur.cpp
+SOURCES += racktravox/src/Racktravox.cpp
 SOURCES += $(wildcard rackbridge/src/*.cpp)
 
 DISTRIBUTABLES += fdam/res
 DISTRIBUTABLES += minotaur/res
+DISTRIBUTABLES += racktravox/res
 DISTRIBUTABLES += rackbridge/res
 DISTRIBUTABLES += presets
 DISTRIBUTABLES += LICENSE

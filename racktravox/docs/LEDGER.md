@@ -9,7 +9,7 @@ Status: **1** = stage-1 core in `dsp/include/racktravox/`, tested by `tests/test
 **3** = stage-3 reference instrument in `instrument.hpp`, tested by `tests/test_instrument.cpp`
 (routing algebra and normals: `routes.hpp`); **4** = digital features (TIME `delay.hpp`, MEMORY
 `memory.hpp`, ROUTE morph, lane sources, stereo, CTRL/EXCITE buses), tested by `tests/test_stage4.cpp`;
-**5** = Rack adapter (not built yet).
+**5** = Rack adapter `src/Racktravox.cpp` (56 HP panel `res/Racktravox.svg`), checked in a sandbox Rack.
 
 ## Bands (§2)
 

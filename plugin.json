@@ -43,6 +43,17 @@
       "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/minotaur/README.md"
     },
     {
+      "slug": "RACKTRAVOX",
+      "name": "RACKTRAVOX",
+      "description": "Ten-band vocoder and filter bank: fixed analysis, movable synthesis bank with shift, LFO and resonance, HISS, hold; per-band control delays synced to a clock, two morphing routing matrices, sixteen captured envelope shapes, stereo placement and poly band buses",
+      "tags": [
+        "Vocoder",
+        "Filter",
+        "Effect"
+      ],
+      "manualUrl": "https://github.com/d0pe1/d0pelabs/blob/main/racktravox/README.md"
+    },
+    {
       "slug": "Send",
       "name": "SEND",
       "description": "Sends up to 16 channels to a DAW on the same computer (rackbridge Receive plug-in) through shared memory",

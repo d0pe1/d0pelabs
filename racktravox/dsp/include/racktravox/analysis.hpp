@@ -75,6 +75,13 @@ public:
 		holding = false;
 	}
 
+	// A patch saved while holding: restore the latched frame before the first sample (§11.2).
+	void restoreHold(const float* frame) {
+		for (int i = 0; i < kBands; i++) held_[i] = env[i] = std::min(std::max(frame[i], 0.f), 1.f);
+		holding = true;
+	}
+	float held(int i) const { return held_[i]; }
+
 	// `program` is post-gain, normalized (5 V peak = 1). `hold` is the combined panel/gate level.
 	void process(float program, bool hold) {
 		for (int i = 0; i < kBands; i++) {

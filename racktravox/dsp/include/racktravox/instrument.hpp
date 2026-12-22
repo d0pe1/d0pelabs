@@ -130,6 +130,12 @@ public:
 		routes.prepare();
 	}
 
+	// Restores a saved HOLD latch (call after reset, with HOLD still asserted on the first sample).
+	void restoreHold(const float* frame) {
+		analyzer.restoreHold(frame);
+		holdPrev_ = true;
+	}
+
 	InstrumentOut process(const InstrumentIn& inRaw) {
 		InstrumentIn in = sanitize(inRaw);
 		InstrumentOut o;

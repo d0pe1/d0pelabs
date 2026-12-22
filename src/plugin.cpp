@@ -46,6 +46,7 @@ void init(Plugin* p) {
 	fdamSettings().load();
 	p->addModel(modelFdam);
 	p->addModel(modelMinotaur);
+	p->addModel(modelRacktravox);
 	p->addModel(modelSend);
 	p->addModel(modelRecv);
 	p->addModel(modelLink);

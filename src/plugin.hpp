@@ -8,6 +8,7 @@ using namespace rack;
 extern Plugin* pluginInstance;
 extern Model* modelFdam;
 extern Model* modelMinotaur;
+extern Model* modelRacktravox;
 // rackbridge
 extern Model* modelSend;
 extern Model* modelRecv;

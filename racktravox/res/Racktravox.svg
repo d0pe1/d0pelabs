@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- RACKTRAVOX panel, 56 HP. Text is drawn at runtime (racktravox/src/Racktravox.cpp); coordinates in mm match it.
+     Left: control block (x 2-140) and patchbay; right: ten band strips (left edge 142.3 + 14.05 i, centre 149.025 + 14.05 i). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="284.48mm" height="128.5mm" viewBox="0 0 284.48 128.5">
+  <rect x="0" y="0" width="284.48" height="128.5" fill="#16181b"/>
+  <rect x="0" y="8.2" width="284.48" height="0.5" fill="#2fb8a6"/>
+  <!-- control block: program/carrier/mode | motion/output | route/time/memory -->
+  <rect x="2" y="11" width="138" height="20.5" rx="1.5" fill="#1f2226"/>
+  <rect x="2" y="32.5" width="138" height="19" rx="1.5" fill="#1c1f23"/>
+  <rect x="2" y="52.5" width="138" height="34.5" rx="1.5" fill="#1f2226"/>
+  <rect x="44" y="52.5" width="31" height="34.5" rx="1.5" fill="#22262b"/>
+  <rect x="108.5" y="11" width="31.5" height="20.5" rx="1.5" fill="#22262b"/>
+  <!-- patchbay; outputs shaded (rows B-C, columns 7-12) -->
+  <rect x="2" y="88.5" width="138" height="37.5" rx="1.5" fill="#1c1f23"/>
+  <rect x="77.2" y="102.2" width="62.6" height="23.6" rx="1.2" fill="#163a36"/>
+  <!-- ten strips -->
+  <rect x="142.3" y="11" width="13.45" height="115" rx="1.2" fill="#1f2226"/>
+  <rect x="156.35" y="11" width="13.45" height="115" rx="1.2" fill="#1c1f23"/>
+  <rect x="170.4" y="11" width="13.45" height="115" rx="1.2" fill="#1f2226"/>
+  <rect x="184.45" y="11" width="13.45" height="115" rx="1.2" fill="#1c1f23"/>
+  <rect x="198.5" y="11" width="13.45" height="115" rx="1.2" fill="#1f2226"/>
+  <rect x="212.55" y="11" width="13.45" height="115" rx="1.2" fill="#1c1f23"/>
+  <rect x="226.6" y="11" width="13.45" height="115" rx="1.2" fill="#1f2226"/>
+  <rect x="240.65" y="11" width="13.45" height="115" rx="1.2" fill="#1c1f23"/>
+  <rect x="254.7" y="11" width="13.45" height="115" rx="1.2" fill="#22262b"/>
+  <rect x="268.75" y="11" width="13.45" height="115" rx="1.2" fill="#22262b"/>
+  <!-- ENV outputs row under the strips -->
+  <rect x="142.3" y="111" width="139.9" height="15" rx="1.2" fill="#163a36"/>
+  <!-- meter wells -->
+  <rect x="145.5" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="159.55" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="173.6" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="187.65" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="201.7" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="215.75" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="229.8" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="243.85" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="257.9" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="271.95" y="54" width="7" height="26" rx="0.8" fill="#0f1012"/>
+  <rect x="0" y="126.6" width="284.48" height="1.9" fill="#2fb8a6"/>
+  <rect x="0.4" y="0.4" width="283.68" height="127.7" fill="none" stroke="#3a3f47" stroke-width="0.4"/>
+</svg>

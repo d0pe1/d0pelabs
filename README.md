@@ -6,11 +6,12 @@ VCV Rack 2 modules by d0pe.labs, in one plugin (slug `d0pelabs`):
 | --- | --- | --- |
 | **FDAM** | An analog-style percussion voice with a 16-step sequencer: two oscillators with four models each (wavetables from WAV files included), six cross-modulation modes, a multimode filter, three envelopes, an ABUSE destruction stage, probability, ratchets and parameter locks. | [fdam/docs/MANUAL.md](fdam/docs/MANUAL.md) |
 | **MINOTAUR** | A dual-register generative instrument: two mutating gate+voltage sequencers with play and write heads, CORRUPT, chaining into shared memory; probability, ratchets, glide, conditions and locks per step; VA, FM, modal and wavetable sources, a wavefolder and a state-variable filter in three orders, analog character, MIDI input. | [minotaur/README.md](minotaur/README.md) |
+| **RACKTRAVOX** | A ten-band vocoder and filter bank: a program signal's ten envelopes play a carrier through ten movable filters, with SHIFT, two morphing routes, per-band control delays synced to a clock (TIME), sixteen captured envelope shapes (MEMORY), stereo placement and poly band buses. *New, not yet released.* | [racktravox/README.md](racktravox/README.md) |
 | **SEND, RECV, LINK, CLOCKS, VOICE** (rackbridge) | Audio, MIDI and Ableton Link clock between a standalone VCV Rack and a DAW, through shared memory; the DAW side is a VST3 plug-in (Windows), in the [release](https://github.com/d0pe1/d0pelabs/releases/latest) bundle. | [rackbridge/docs/MANUAL.md](rackbridge/docs/MANUAL.md) |
 
-MINOTAUR's sequencer starts from the published functional description of the Moog Labyrinth.
-It is not affiliated with or endorsed by Moog Music; no Moog code, firmware, circuits or
-artwork are used.
+MINOTAUR's sequencer starts from the published functional description of the Moog Labyrinth,
+RACKTRAVOX from that of the Moog Spectravox. Neither is affiliated with or endorsed by Moog
+Music; no Moog code, firmware, circuits or artwork are used.
 
 ## Install
 
