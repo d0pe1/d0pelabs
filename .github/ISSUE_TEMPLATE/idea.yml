@@ -12,6 +12,7 @@ body:
         - MINOTAUR
         - RACKTRAVOX
         - MAMA64
+        - GROOVER
         - SEND / RECV / VOICE / DAW plug-ins (rackbridge)
         - LINK / CLOCKS
         - A new module

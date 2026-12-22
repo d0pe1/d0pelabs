@@ -1,7 +1,15 @@
 # Changelog
 
 Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG.md`,
-`minotaur/CHANGELOG.md`, `racktravox/CHANGELOG.md`, `mama64/CHANGELOG.md`, `rackbridge/CHANGELOG.md`.
+`minotaur/CHANGELOG.md`, `racktravox/CHANGELOG.md`, `mama64/CHANGELOG.md`, `groover/CHANGELOG.md`,
+`rackbridge/CHANGELOG.md`.
+
+## Unreleased
+
+- New module **GROOVER**: a steady clock and a reset in, a grooved trigger, gate and accent out,
+  shaped by an Ableton .agr groove you load or by one of fourteen built-in swing grooves
+  ([groover/README.md](groover/README.md)). No Ableton groove data ships with it.
+- Issue forms: GROOVER in the module lists, its manual in the chooser.
 
 ## 2.3.0 (2026-12-22)
 
