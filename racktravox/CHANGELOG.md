@@ -14,3 +14,5 @@ First version of RACKTRAVOX, built in stages from docs/DESIGN.md §13:
   envelope shapes (MEMORY), route morph, per-band sources (A / B / noise), stereo placement,
   CTRL / EXCITE / ENV / GAIN / STEM poly buses.
 - **Stage 5**: the 56 HP Rack module, with three starting points in the right-click menu.
+- Ten factory presets (knobs only: loading one never clears captured shapes).
+- Manual: animated pictures of three patches recorded in Rack, with the patches to download.

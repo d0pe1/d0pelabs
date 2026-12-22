@@ -30,6 +30,11 @@ being referenced; no Moog code, firmware, circuits or artwork are used.
 
 ![MINOTAUR panel](docs/img/panel.png)
 
+Running into VCV's Scope (MAIN on channel 1, SEQ1's voltage on channel 2): the two
+sequencers walk their steps and mutate as they go.
+
+![MINOTAUR playing](docs/img/playing.gif)
+
 Gate status per test ID: [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md).
 
 ## Documents

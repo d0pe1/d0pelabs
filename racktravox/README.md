@@ -38,6 +38,11 @@ Right-click the panel for three starting points: *Reference 10*, *Studio 10* (vo
 10% noise) and *Late Metal* (bands 3–10 answer 1–3 sixteenths late, panned, noise on top).
 They set knobs only; captured shapes stay.
 
+The preset menu (right-click → *Preset*) holds ten factory presets: Reference 10, Studio 10,
+Late Metal, Kick Plays the Chord (LOW→ALL), Mirror Choir, Rotating Formants, Hiss Consonants,
+Afterimage (capture first), Resonant Drift and Stereo Spread Delays. Like the starting points,
+they never touch your captured shapes.
+
 ## Panel
 
 ### Program, carrier, mode
@@ -101,6 +106,28 @@ channel replaces band 1 only), EXCITE▪ in replaces each band's source, ENV▪ 
 carry the envelopes, final gains and each band's audio.
 
 ## Patches worth trying
+
+Three of them, recorded running in Rack (download the patch under each; they need VCV's free
+Fundamental modules):
+
+**Borrowed Hands:** FDAM's kick and hats move MINOTAUR's oscillators; ENV 1 → CV 7 adds the
+2.3 kHz accent on every kick. ([patch](docs/patches/borrowed-hands.vcv))
+
+![Borrowed Hands: MINOTAUR and FDAM into RACKTRAVOX, the scope shows the vocoded output](docs/img/borrowed-hands.gif)
+
+**Late Metal:** LINK clocks the delays; bands 1–2 stay on the beat, 3–10 answer 1–3
+sixteenths later, panned (watch the band meters light up after each hit).
+([patch](docs/patches/late-metal.vcv))
+
+![Late Metal: the delayed bands light up after each hit](docs/img/late-metal.gif)
+
+**Afterimage:** no drums at all. Three stored shapes (a kick, a metal hit, an open hat) are
+stepped by SEQ 3 into SLOT and played on a saw; each step fires the EG.
+([patch](docs/patches/afterimage.vcv))
+
+![Afterimage: SEQ 3 steps through three stored shapes](docs/img/afterimage.gif)
+
+All five as recipes:
 
 | Patch | Cables and settings | What you get |
 | --- | --- | --- |

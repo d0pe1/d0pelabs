@@ -13,6 +13,8 @@ with or endorsed by Moog Music.
 **Using FDAM? Read [the manual](docs/MANUAL.md).** This README is the technical
 overview.
 
+![FDAM panel](docs/img/panel.png)
+
 ## The voice
 
 Signal flow, left to right on the panel. The orange names on the panel (the VCO

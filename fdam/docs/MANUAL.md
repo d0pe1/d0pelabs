@@ -9,6 +9,14 @@ have its own pitch, loudness, chance, repeats and even its own sound settings.
 You don't need to know synthesis to use it. Start with a preset, turn knobs,
 watch the scopes, listen.
 
+![FDAM panel](img/panel.png)
+
+Out of the box, playing into VCV's Scope (OUT on channel 1, the VCA envelope on channel 2):
+the sequencer steps along the lit GATE row, and the three small scopes show both oscillators
+and the last hit.
+
+![FDAM playing its own sequence](img/sequencer.gif)
+
 ---
 
 ## 1. Quick start (3 minutes)

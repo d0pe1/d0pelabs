@@ -10,6 +10,8 @@ Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG
 - rackbridge VOICE: polyphony 1-16 with Rotate / Reuse / Reset / MPE / Low → high /
   High → low modes
   ([#2](https://github.com/d0pe1/d0pelabs/issues/2)).
+- Manuals: FDAM gets its panel picture and an animated one of it playing; MINOTAUR and
+  RACKTRAVOX get animated pictures of patches running in Rack.
 
 ## 2.1.1 (2026-12-22)
 
