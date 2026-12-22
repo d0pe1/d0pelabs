@@ -4,7 +4,7 @@
 
 - **VOICE is polyphonic** ([#2](https://github.com/d0pe1/d0pelabs/issues/2)): right-click
   **Polyphony** 1-16 and **Polyphony mode** Rotate / Reuse / Reset / MPE, as in VCV's
-  MIDI-CV. Above 1 voice, V/OCT, GATE, RETRIG, VEL and AT are poly cables (PB too in MPE);
+  MIDI-CV, plus Low → high and High → low (voices sorted by pitch, for big chords). Above 1 voice, V/OCT, GATE, RETRIG, VEL and AT are poly cables (PB too in MPE);
   sustain pedal supported. Polyphony 1 is the mono legato voice as before, so existing
   patches play unchanged.
 

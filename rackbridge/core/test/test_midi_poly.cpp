@@ -92,6 +92,33 @@ int main() {
 	}
 	{
 		rb::MidiPolyVoice p;
+		p.voices = 4;
+		p.mode = rb::MidiPolyVoice::LOW_HIGH;
+		p.apply(ev(0x90, 67, 100));
+		p.apply(ev(0x90, 60, 100));
+		p.takeStarted();
+		p.apply(ev(0x90, 64, 100));  // a chord played G, C, E arrives sorted
+		expect(p.voct(0) == v(60) && p.voct(1) == v(64) && p.voct(2) == v(67) && !p.gate(3),
+		       "LOW->HIGH: voice 1 lowest, voice 3 highest, whatever the playing order");
+		expect(p.takeStarted() == 0b110, "LOW->HIGH: only the voices whose note changed retrigger");
+		p.apply(ev(0x80, 64, 0));
+		expect(p.gate(0) && !p.gate(1) && p.gate(2) && p.voct(2) == v(67), "a note-off closes its voice without reshuffling");
+		p.apply(ev(0x90, 48, 100));
+		p.apply(ev(0x90, 72, 100));
+		p.apply(ev(0x90, 76, 100));  // five notes, four voices
+		expect(p.voct(0) == v(48) && p.voct(3) == v(72) && p.gate(3), "five notes on four voices keep the lowest four");
+	}
+	{
+		rb::MidiPolyVoice p;
+		p.voices = 3;
+		p.mode = rb::MidiPolyVoice::HIGH_LOW;
+		p.apply(ev(0x90, 60, 100));
+		p.apply(ev(0x90, 72, 100));
+		p.apply(ev(0x90, 64, 100));
+		expect(p.voct(0) == v(72) && p.voct(1) == v(64) && p.voct(2) == v(60), "HIGH->LOW: voice 1 highest");
+	}
+	{
+		rb::MidiPolyVoice p;
 		p.voices = 16;
 		bool all = true;
 		for (int n = 0; n < 16; ++n) all &= p.apply(ev(0x90, 48 + n, 100)) == n;

@@ -104,8 +104,10 @@ struct Voice : Module, Serviced {
 	// Every event reaches both the mono voice and the poly allocator; the outputs show one.
 	void fire(const rb::MidiEvent& e) {
 		if (voice.apply(e)) retrig.trigger(1e-3f);
-		const int k = poly.apply(e);
-		if (k >= 0) retrigs[k].trigger(1e-3f);
+		poly.apply(e);
+		const uint32_t started = poly.takeStarted();
+		for (int k = 0; k < rb::MidiPolyVoice::kMax; ++k)
+			if (started >> k & 1) retrigs[k].trigger(1e-3f);
 	}
 
 	json_t* dataToJson() override {
@@ -116,7 +118,7 @@ struct Voice : Module, Serviced {
 	}
 	void dataFromJson(json_t* root) override {
 		if (json_t* j = json_object_get(root, "polyphony")) polyphony = clamp(int(json_integer_value(j)), 1, 16);
-		if (json_t* j = json_object_get(root, "polyMode")) poly.mode = rb::MidiPolyVoice::Mode(clamp(int(json_integer_value(j)), 0, 3));
+		if (json_t* j = json_object_get(root, "polyMode")) poly.mode = rb::MidiPolyVoice::Mode(clamp(int(json_integer_value(j)), 0, 5));
 	}
 	void onReset(const ResetEvent& e) override {
 		Module::onReset(e);
@@ -286,7 +288,8 @@ struct VoiceWidget : ModuleWidget {
 		menu->addChild(createIndexSubmenuItem(
 		    "Polyphony mode",
 		    {"Rotate (round robin through the voices)", "Reuse (a note returns to its last voice)",
-		     "Reset (always the lowest free voice)", "MPE (MIDI channel n plays voice n; CHANNEL is ignored)"},
+		     "Reset (always the lowest free voice)", "MPE (MIDI channel n plays voice n; CHANNEL is ignored)",
+		     "Low → high (voice 1 = lowest note of the chord)", "High → low (voice 1 = highest note)"},
 		    [=]() { return size_t(m->poly.mode); }, [=](size_t i) { m->poly.mode = rb::MidiPolyVoice::Mode(i); }));
 		menu->addChild(createMenuLabel("Poly: V/OCT, GATE, RETRIG, VEL, AT carry one channel per voice; PB too in MPE"));
 		menu->addChild(new MenuSeparator);

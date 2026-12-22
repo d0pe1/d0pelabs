@@ -176,11 +176,14 @@ private:
 // a voice by the allocation mode; a note held again restarts the voice that holds it; when
 // every voice is busy the oldest note is stolen. Pitch bend, channel pressure and CC are
 // channel-wide; poly pressure follows its note. The sustain pedal (CC 64) holds releases.
+// LOW_HIGH / HIGH_LOW: each note-on deals the sounding notes out by pitch (voice 1 = lowest,
+// or highest), keeping the lowest (highest) ones when there are more notes than voices; a
+// note-off closes its own voice without reshuffling the rest. For big chords.
 // MPE: MIDI channel n plays voice n, with its own pitch bend and pressure (the channel
 // setting is ignored); CC stays global.
 class MidiPolyVoice {
 public:
-	enum Mode { ROTATE, REUSE, RESET, MPE };  // saved by value: keep the order
+	enum Mode { ROTATE, REUSE, RESET, MPE, LOW_HIGH, HIGH_LOW };  // saved by value: keep the order
 	static constexpr int kMax = 16;
 	int channel = 0;
 	int voices = 4;  // 1..16
@@ -235,6 +238,12 @@ public:
 		sustain_ = false;
 	}
 	int count() const { return voices < 1 ? 1 : voices > kMax ? kMax : voices; }
+	// Voices (bit i = voice i) that started a note since the last call: their RETRIG fires.
+	uint32_t takeStarted() {
+		const uint32_t m = started_;
+		started_ = 0;
+		return m;
+	}
 
 	bool gate(int i) const { return v_[i].gate; }
 	bool anyGate() const {
@@ -256,6 +265,7 @@ private:
 		uint32_t age = 0;  // order the voice last started in
 	};
 	int noteOn(int note, int vel, int n) {
+		if (mode == LOW_HIGH || mode == HIGH_LOW) return sorted(note, vel, n);
 		int pick = -1;
 		for (int i = 0; i < n && pick < 0; ++i)  // the same note again: restart its voice
 			if (v_[i].gate && v_[i].note == note) pick = i;
@@ -284,11 +294,46 @@ private:
 		v.gate = v.held = true;
 		v.age = ++clock_;
 		last_ = pick;
+		started_ |= 1u << pick;
 		return pick;
+	}
+	// Deal the sounding notes (and the new one) out by pitch.
+	int sorted(int note, int vel, int n) {
+		struct E {
+			int note, vel, polyAt;
+			bool held;
+		} e[kMax + 1];
+		int k = 0;
+		for (int i = 0; i < n; ++i)
+			if (v_[i].gate && v_[i].note != note) e[k++] = {v_[i].note, v_[i].vel, v_[i].polyAt, v_[i].held};
+		e[k++] = {note, vel, 0, true};
+		const bool up = mode == LOW_HIGH;
+		std::sort(e, e + k, [up](const E& a, const E& b) { return up ? a.note < b.note : a.note > b.note; });
+		if (k > n) k = n;  // keep the lowest (highest) notes
+		int at = -1;
+		for (int i = 0; i < n; ++i) {
+			V& v = v_[i];
+			if (i >= k) {
+				v.gate = v.held = false;
+				continue;
+			}
+			const bool isNew = e[i].note == note;
+			if (isNew || !v.gate || v.note != e[i].note) {
+				started_ |= 1u << i;
+				v.age = ++clock_;
+			}
+			v.note = e[i].note;
+			v.vel = e[i].vel;
+			v.polyAt = e[i].polyAt;
+			v.held = e[i].held;
+			v.gate = true;
+			if (isNew) at = i;
+		}
+		return at;
 	}
 	V v_[kMax];
 	int last_ = -1;
-	uint32_t clock_ = 0;
+	uint32_t clock_ = 0, started_ = 0;
 	bool sustain_ = false;
 	int chanAt_ = 0, bend_ = 0;
 	int cc_[4] = {};

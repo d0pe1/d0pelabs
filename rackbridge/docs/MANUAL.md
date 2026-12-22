@@ -225,6 +225,8 @@ voice, as in VCV's MIDI-CV:
 | **Rotate** (default) | the next free voice after the last one used (round robin) |
 | **Reuse** | the voice that last played this note, if free; else as Rotate |
 | **Reset** | always the lowest free voice |
+| **Low → high** | the chord sorted by pitch: voice 1 the lowest note, then upwards; more notes than voices keep the lowest. A released note closes its voice; nothing reshuffles until the next note-on |
+| **High → low** | the same from the top: voice 1 the highest note |
 | **MPE** | MIDI channel n plays voice n, with its own pitch bend (PB becomes poly too) and pressure; the CHANNEL knob is ignored |
 
 The same note played again restarts the voice that holds it; with every voice busy the
