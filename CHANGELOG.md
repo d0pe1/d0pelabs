@@ -7,6 +7,19 @@ Each module family keeps its own detailed history in its folder: `fdam/CHANGELOG
 
 - New module **MAMA64**: a bass synth and 64-step sequencer with four read positions, locks and
   PRINT 64 ([mama64/README.md](mama64/README.md)).
+- MINOTAUR: after MIDI Stop a head drops its pending ratchets; Continue keeps the old step
+  length instead of stretching the first step ([#3](https://github.com/d0pe1/d0pelabs/issues/3)).
+- FDAM: the first step after RUN resumes keeps its ratchets: the clock period is no longer
+  measured across the pause ([#4](https://github.com/d0pe1/d0pelabs/issues/4)).
+- rackbridge VOICE: changing CHANNEL releases the old channel's notes and reducing polyphony
+  retires the removed voices, so no gate stays high ([#5](https://github.com/d0pe1/d0pelabs/issues/5));
+  mono legato restores each held note's own velocity and poly pressure
+  ([#6](https://github.com/d0pe1/d0pelabs/issues/6)); Reuse falls back to round robin
+  ([#8](https://github.com/d0pe1/d0pelabs/issues/8)).
+- RACKTRAVOX: loading a preset clears the delayed envelopes and the clock lock of the one
+  before ([#7](https://github.com/d0pe1/d0pelabs/issues/7)).
+- Issue forms: RACKTRAVOX and MAMA64 in the module lists, their manuals in the chooser
+  ([#9](https://github.com/d0pe1/d0pelabs/issues/9)).
 
 ## 2.2.0 (2026-12-22)
 

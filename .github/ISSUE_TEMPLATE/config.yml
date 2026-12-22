@@ -12,6 +12,9 @@ contact_links:
   - name: RACKTRAVOX manual
     url: https://github.com/d0pe1/d0pelabs/blob/main/racktravox/README.md
     about: Ten-band vocoder and filter bank.
+  - name: MAMA64 manual
+    url: https://github.com/d0pe1/d0pelabs/blob/main/mama64/README.md
+    about: Bass synth and 64-step sequencer with four read positions and PRINT 64.
   - name: rackbridge manual (SEND, RECV, LINK, CLOCKS, VOICE)
     url: https://github.com/d0pe1/d0pelabs/blob/main/rackbridge/docs/MANUAL.md
     about: Recipes, every module and DAW plug-in, troubleshooting.

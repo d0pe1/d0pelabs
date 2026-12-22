@@ -17,6 +17,7 @@ body:
         - FDAM
         - MINOTAUR
         - RACKTRAVOX
+        - MAMA64
         - SEND
         - RECV
         - LINK
