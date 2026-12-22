@@ -319,8 +319,10 @@ struct Racktravox : Module {
 
 	void process(const ProcessArgs& args) override {
 		if (pendingLoad.exchange(false)) {
+			inst.reset();
 			inst.memory = pendingMem;
 			if (pendingHold) inst.restoreHold(pendingHeld);
+			readParams();
 		}
 		if (clearAll.exchange(false))
 			for (int s = 0; s < kSlots; s++) inst.memory.clear(s);

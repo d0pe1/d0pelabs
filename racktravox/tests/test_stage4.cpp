@@ -113,7 +113,171 @@ static void testClock() {
 	check(!r.locked, "clock edges in the first 1 ms after RESET are ignored");
 }
 
+static void testClockResetAndRearm() {
+	// reset() is the ordinary-load reset: after a lock it unlocks and restores the 120 BPM default.
+	ClockTracker c;
+	c.setSampleRate(FS);
+	c.reset();
+	const double beat = 60.0 * FS / 145.0;
+	double next = 100;
+	for (int i = 0; i < 4 * 19863; i++) {
+		bool e = i == (int)next;
+		if (e) next += beat;
+		c.process(e, 1);
+	}
+	check(c.locked && std::fabs(c.bpm - 145) < 1.5, "precondition: locked at 145 BPM before reset()", c.bpm, 145);
+	c.reset();
+	check(!c.locked && c.bpm == 120.f, "reset() after a lock unlocks and restores 120 BPM", c.bpm, 120);
+	check(std::fabs(c.sixteenth() - 6000) < 1e-6, "after reset(), one sixteenth is 6000 samples again", c.sixteenth(), 6000);
+
+	// rearm() is the RESET-jack flush: it re-arms edge tracking only, keeping lock and tempo.
+	ClockTracker r;
+	r.setSampleRate(FS);
+	r.reset();
+	next = 100;
+	for (int i = 0; i < 4 * 19863; i++) {
+		bool e = i == (int)next;
+		if (e) next += beat;
+		r.process(e, 1);
+	}
+	check(r.locked && std::fabs(r.bpm - 145) < 1.5, "precondition: locked at 145 BPM before rearm()", r.bpm, 145);
+	r.rearm();
+	check(r.locked && std::fabs(r.bpm - 145) < 1.5, "rearm() keeps the lock and the last tempo", r.bpm, 145);
+	r.process(true, 1);  // inside the 1 ms after rearm: ignored
+	for (int i = 0; i < 1000; i++) r.process(false, 1);  // drain the ignore window
+	// One more edge a whole second after the ignored one: a 60 BPM interval. If edge tracking had
+	// survived rearm(), this would re-measure and move the tempo to 60; it must not.
+	for (int i = 0; i < 48000; i++) r.process(false, 1);
+	r.process(true, 1);
+	check(r.locked && std::fabs(r.bpm - 145) < 1.5, "an edge inside the re-armed 1 ms window plus one more edge does not re-measure the tempo", r.bpm, 145);
+	// The tracker is still live: a fresh pair of edges at 60 BPM measures the new tempo.
+	for (int i = 0; i < 47999; i++) r.process(false, 1);
+	r.process(true, 1);
+	check(r.locked && std::fabs(r.bpm - 60) < 1.5, "after rearm, fresh edges re-lock at the new tempo (60 BPM)", r.bpm, 60);
+}
+
+static void testResetJackKeepsTempo() {
+	// The RESET jack flushes history and restarts the LFO; unlike an ordinary load it keeps the
+	// clock lock and the last tempo.
+	Instrument inst = make(InstrumentParams{});
+	for (int i = 0; i < 20000; i++) {
+		InstrumentIn in;
+		if (i == 100 || i == 100 + 19863) in.clock = 10.f;  // two 1 PPQN edges, 19863 samples apart
+		inst.process(in);
+	}
+	check(inst.clock.locked && std::fabs(inst.clock.bpm - 145) < 1.5, "precondition: two 1 PPQN edges 19863 samples apart lock at 145 BPM", inst.clock.bpm, 145);
+	InstrumentIn rst; rst.reset = 10.f;
+	inst.process(rst);
+	check(inst.clock.locked && std::fabs(inst.clock.bpm - 145) < 1.5, "a RESET-jack pulse keeps the lock and the last tempo", inst.clock.bpm, 145);
+}
+
 // ---------- TIME in the instrument ----------
+
+static void testWarmReloadMatchesFresh() {
+	// A warm reload must behave like a fresh construction, except for the memory frames and an
+	// intentionally restored HOLD frame: live filter, follower, delay-history, EG, noise and clock
+	// state from the old patch must not leak into the new one. VOCODER on, FREE mode, TIME 100%,
+	// all levels 1, DLY 125 ms on every band, internal carrier on (SAW), HOLD off, memory empty.
+	InstrumentParams p;
+	p.vocoder = true; p.timeSync = false; p.time = 1.f; p.wave = Wave::SAW;
+	for (int j = 0; j < kBands; j++) { p.level[j] = 1.f; p.lane[j].delayMs = 125.f; }
+	Instrument warm = make(p);
+	// Phase 1: delay history. A 1 kHz, 5 V peak burst for 50 ms fills every control delay; the
+	// reload then runs 8.5 s of quiet input. The 125 ms history must be gone: gain[4] and |main|
+	// stay exactly 0, and every output sample is bit-identical to a fresh instance.
+	for (int i = 0; i < 2400; i++) {
+		InstrumentIn in;
+		in.program = 5.f * std::sin(2 * (float)kPi * 1000 * i / FS);
+		warm.process(in);
+	}
+	warm.reset();
+	Instrument fresh = make(p);
+	bool bitIdentical = true;
+	float gain4Pk = 0, mainPk = 0;
+	for (int i = 0; i < 8500; i++) {
+		InstrumentIn in;  // PROGRAM 0 V, everything else idle
+		InstrumentOut a = warm.process(in);
+		InstrumentOut b = fresh.process(in);
+		gain4Pk = std::max(gain4Pk, warm.gain[4]);
+		mainPk = std::max(mainPk, std::fabs(a.main));
+		bitIdentical &= a.main == b.main && a.right == b.right && a.programOut == b.programOut
+			&& a.eg == b.eg && a.progEnv == b.progEnv;
+		for (int j = 0; j < kBands; j++) bitIdentical &= a.env[j] == b.env[j];
+	}
+	check(gain4Pk == 0.f, "warm reload: gain[4] stays exactly 0 over 8500 quiet samples", gain4Pk, 0);
+	check(mainPk == 0.f, "warm reload: |main| stays exactly 0 over 8500 quiet samples", mainPk, 0);
+	check(bitIdentical, "warm reload: main/right/env/eg/programOut bit-identical to a fresh instance");
+
+	// Phase 2: clock lock. Two 1 PPQN edges 18000 samples apart lock at 160 BPM; the reload
+	// unlocks the tracker and restores the 120 BPM default.
+	Instrument clocked = make(p);
+	for (int i = 0; i < 20000; i++) {
+		InstrumentIn in;
+		if (i == 100 || i == 100 + 18000) in.clock = 10.f;
+		clocked.process(in);
+	}
+	check(clocked.clock.locked && std::fabs(clocked.clock.bpm - 160) < 1.5, "precondition: two 1 PPQN edges 18000 samples apart lock at 160 BPM", clocked.clock.bpm, 160);
+	clocked.reset();
+	check(!clocked.clock.locked && clocked.clock.bpm == 120.f, "warm reload: clock unlocked and back at 120 BPM", clocked.clock.bpm, 120);
+
+	// Phase 3: saved HOLD. Drive envelopes open, press HOLD for >= 480 samples, snapshot the held
+	// frame, then reset() + restoreHold() in adapter order. The restored frame drives ENV F at
+	// scale 8 with HOLD asserted, and the run matches a fresh instance given the same restore.
+	Instrument held = make(p);
+	for (int i = 0; i < 4800; i++) {
+		InstrumentIn in;
+		in.program = 5.f * std::sin(2 * (float)kPi * 1000 * i / FS);
+		held.process(in);
+	}
+	float snapshot[kBands];
+	for (int i = 0; i < 480; i++) {
+		InstrumentIn in; in.holdButton = true;
+		in.program = 5.f * std::sin(2 * (float)kPi * 1000 * i / FS);
+		held.process(in);
+	}
+	for (int j = 0; j < kBands; j++) snapshot[j] = held.analyzer.held(j);
+	held.reset();
+	held.restoreHold(snapshot);
+	Instrument freshHold = make(p);
+	freshHold.restoreHold(snapshot);
+	bool holdOk = true, holdIdentical = true;
+	for (int i = 0; i < 480; i++) {
+		InstrumentIn in; in.holdButton = true;  // PROGRAM 0 V
+		InstrumentOut a = held.process(in);
+		InstrumentOut b = freshHold.process(in);
+		holdOk &= held.analyzer.holding;
+		for (int j = 0; j < kBands; j++) holdOk &= a.env[j] == 8.f * snapshot[j];
+		holdIdentical &= a.main == b.main && a.right == b.right;
+		for (int j = 0; j < kBands; j++) holdIdentical &= a.env[j] == b.env[j];
+	}
+	check(holdOk, "restored HOLD: holding, and o.env == 8 * held frame exactly on every sample");
+	check(holdIdentical, "restored HOLD: main/right/env bit-identical to a fresh instance given the same restoreHold()");
+
+	// Phase 4: memory kept. Capture a frame into a scratch instance, then confirm reset() leaves
+	// the memory intact and the frame replays through a memMix = 1, delayMs = 0 instance as
+	// gain[i] == level[i] * frame[i] on the first sample.
+	Instrument rec = make(p);
+	for (int i = 0; i < 4800; i++) {
+		InstrumentIn in;
+		in.program = 5.f * std::sin(2 * (float)kPi * 1000 * i / FS);
+		rec.process(in);
+	}
+	{ InstrumentIn in; in.captureButton = true; rec.process(in); }
+	Memory saved = rec.memory;
+	Instrument warmMem = make(p);
+	warmMem.memory = saved;
+	warmMem.reset();
+	check(warmMem.memory.valid[0] && warmMem.memory.frame[0][4] == saved.frame[0][4],
+	      "reset() keeps the captured memory frame intact");
+	InstrumentParams q = p; q.memMix = 1.f; q.timeSync = false; q.time = 1.f;
+	for (int j = 0; j < kBands; j++) q.lane[j].delayMs = 0.f;
+	Instrument play = make(q);
+	play.memory = saved;
+	play.process(InstrumentIn{});
+	bool memOk = true;
+	for (int j = 0; j < kBands; j++) memOk &= std::fabs(play.gain[j] - q.level[j] * saved.frame[0][j]) < 1e-6f;
+	check(memOk, "a memory frame kept through reset() replays as level[i] * frame[i] with no PROGRAM");
+}
 
 static void testDelayedOpeningPlaysTheNewChord() {
 	// Band 4 (830 Hz) answers one sixteenth late. The carrier is silent at the hit and only starts
@@ -340,6 +504,10 @@ int main() {
 	std::printf("-- TIME: delay lines and clock\n");
 	testDelayLine();
 	testClock();
+	std::printf("-- load: clock reset, warm reload\n");
+	testClockResetAndRearm();
+	testResetJackKeepsTempo();
+	testWarmReloadMatchesFresh();
 	testDelayedOpeningPlaysTheNewChord();
 	testLockAndTimeMacro();
 	std::printf("-- MEMORY\n");

@@ -69,14 +69,19 @@ private:
 };
 
 // Tempo from an external clock: beat = measured edge period x PPQN. 120 BPM before lock;
-// the last tempo is held when the clock stops. Edges in the first 1 ms after RESET are ignored.
+// the last tempo is held when the clock stops. reset() is the ordinary-load reset: it unlocks and
+// restores the 120 BPM default. rearm() is the RESET-jack flush: it only re-arms edge tracking
+// (edges in the first 1 ms after RESET are ignored) and keeps the lock and the last tempo.
 class ClockTracker {
 public:
 	float bpm = 120.f;
 	bool locked = false;
 
 	void setSampleRate(float fs) { fs_ = fs; }
-	void reset() { sinceEdge_ = 0; haveEdge_ = false; ignore_ = (int)std::lround(0.001f * fs_); }
+	// Ordinary load / sample-rate change: unlock and restore the 120 BPM default.
+	void reset() { rearm(); locked = false; bpm = 120.f; }
+	// RESET jack: re-arm edge tracking only; the lock and last tempo are kept.
+	void rearm() { sinceEdge_ = 0; haveEdge_ = false; ignore_ = (int)std::lround(0.001f * fs_); }
 	void process(bool edge, int ppqn) {
 		sinceEdge_++;
 		if (ignore_ > 0) { ignore_--; return; }
