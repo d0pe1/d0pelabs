@@ -62,5 +62,6 @@ test:
 	cd rackbridge && $(TEST_CXX) -Icore/include core/test/test_core.cpp -o build/test_core -lpthread -lrt && ./build/test_core
 	mkdir -p racktravox/build
 	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_engine.cpp -o build/test_engine && ./build/test_engine
+	cd racktravox && $(TEST_CXX) -Idsp/include tests/test_instrument.cpp -o build/test_instrument && ./build/test_instrument
 
 .PHONY: test

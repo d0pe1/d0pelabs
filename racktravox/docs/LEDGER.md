@@ -6,7 +6,8 @@ policy instead of measurement. No hardware unit has been measured; there are no 
 transfer functions here.
 
 Status: **1** = stage-1 core in `dsp/include/racktravox/`, tested by `tests/test_engine.cpp`;
-**3** = stage-3 reference instrument (not built yet); **5** = Rack adapter.
+**3** = stage-3 reference instrument in `instrument.hpp`, tested by `tests/test_instrument.cpp`
+(routing algebra and normals: `routes.hpp`); **5** = Rack adapter (not built yet).
 
 ## Bands (§2)
 
